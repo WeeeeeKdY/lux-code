@@ -23,6 +23,8 @@ set -euo pipefail
 
 APP_PACKAGE="lux-code"
 APP_BIN="lux"
+APP_NAME="Lux"
+APP_REPO="WeeeeeKdY/lux-desktop"
 EXT_PACKAGE="@lux/extensions"
 REPO_URL="${LUX_REPO:-https://github.com/WeeeeeKdY/lux-code.git}"
 RAW_BASE="${LUX_RAW:-https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main}"
@@ -32,6 +34,7 @@ NODE_MIN_MINOR=19
 VERSION="latest"
 FROM="auto"
 WITH_MCP=1
+WITH_APP=1
 DRY_RUN=0
 KEEP_SRC=0
 PREFIX=""
@@ -48,7 +51,7 @@ fi
 AGENT_ENV="$(printf '%s' "$APP_BIN" | tr '[:lower:]' '[:upper:]')_CODING_AGENT_DIR"
 
 STEP=0
-step() { STEP=$((STEP + 1)); printf '\n%s[%d/6] %s%s\n' "$C_B" "$STEP" "$*" "$C_0"; }
+step() { STEP=$((STEP + 1)); printf '\n%s[%d/7] %s%s\n' "$C_B" "$STEP" "$*" "$C_0"; }
 ok()   { printf '  %s✓%s %s\n' "$C_OK" "$C_0" "$*"; }
 okd()  { if [ "$DRY_RUN" = 1 ]; then info "[dry-run] $*"; else ok "$*"; fi; }
 info() { printf '  %s·%s %s\n' "$C_DIM" "$C_0" "$*"; }
@@ -71,6 +74,7 @@ Lux Code 安装脚本
   ./install.sh --from git          强制从源码构建
   ./install.sh --version 0.2.0     指定版本
   ./install.sh --skip-mcp          只装 lux，不装两个 MCP 工具
+  ./install.sh --skip-app          不装桌面端（Lux.app）
   ./install.sh --dry-run           只打印要做什么，一个字节都不改
   ./install.sh --prefix ~/.local   装到指定 npm 前缀（不用 sudo）
   ./install.sh --agent-dir <dir>   配置目录（默认 ~/.lux/agent）
@@ -88,6 +92,7 @@ while [ $# -gt 0 ]; do
 		--version)   VERSION="${2:?--version 需要一个版本号}"; shift 2 ;;
 		--from)      FROM="${2:?--from 需要 auto|npm|git}"; shift 2 ;;
 		--skip-mcp)  WITH_MCP=0; shift ;;
+		--skip-app)  WITH_APP=0; shift ;;
 		--agent-dir) AGENT_DIR="${2:?--agent-dir 需要一个路径}"; shift 2 ;;
 		--prefix)    PREFIX="${2:?--prefix 需要一个路径}"; shift 2 ;;
 		--keep-src)  KEEP_SRC=1; shift ;;
@@ -339,7 +344,84 @@ else
 	fi
 fi
 
-# ---------------------------------------------------------------- 6 自检
+# ---------------------------------------------------------------- 6 桌面端
+
+step "安装桌面端 ${APP_NAME}.app"
+
+if [ "$WITH_APP" = 0 ]; then
+	info "--skip-app，跳过桌面端"
+elif [ "$(uname -s)" != "Darwin" ]; then
+	info "非 macOS，跳过桌面端（目前只打了 mac 包）"
+else
+	# electron-builder 的 artifactName 用 arm64 / x64
+	case "$(uname -m)" in
+		arm64)  APP_ARCH="arm64" ;;
+		x86_64) APP_ARCH="x64" ;;
+		*)      APP_ARCH="" ;;
+	esac
+
+	if [ "$APP_ARCH" = "" ]; then
+		warn "认不出架构 $(uname -m)，跳过桌面端"
+	elif [ "$DRY_RUN" = 1 ]; then
+		info "[dry-run] 会把 ${APP_NAME}-*-${APP_ARCH}.zip 解压到 /Applications/${APP_NAME}.app"
+	else
+		APP_TMP="$(mktemp -d)"
+		ZIP=""
+
+		# 1) 显式给了 URL 就直接用它
+		if [ -n "${LUX_APP_URL:-}" ]; then
+			info "下载 ${LUX_APP_URL}"
+			if curl -fsSL "$LUX_APP_URL" -o "$APP_TMP/app.zip" 2>/dev/null; then
+				ZIP="$APP_TMP/app.zip"
+			fi
+		fi
+
+		# 2) 否则走 gh release（lux-desktop 是私有仓，需要 gh 登录）
+		if [ -z "$ZIP" ]; then
+			if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+				info "从 GitHub Release 下载（$APP_REPO）"
+				if gh release download -R "$APP_REPO" -p "${APP_NAME}-*-${APP_ARCH}.zip" -D "$APP_TMP" --clobber >/dev/null 2>&1; then
+					ZIP="$(find "$APP_TMP" -maxdepth 1 -name "${APP_NAME}-*-${APP_ARCH}.zip" | head -1)"
+				fi
+			else
+				warn "私有仓下载需要 gh 登录（gh auth login），或用 LUX_APP_URL 直接给包地址"
+			fi
+		fi
+
+		if [ -z "$ZIP" ]; then
+			warn "没拿到安装包，跳过桌面端（引擎本身已经装好，不影响使用）"
+		else
+			if [ -w /Applications ]; then
+				APP_DEST="/Applications/${APP_NAME}.app"
+			else
+				mkdir -p "$HOME/Applications"
+				APP_DEST="$HOME/Applications/${APP_NAME}.app"
+				info "/Applications 不可写，改装到 $APP_DEST"
+			fi
+
+			mkdir -p "$APP_TMP/unpacked"
+			if unzip -q "$ZIP" -d "$APP_TMP/unpacked" 2>/dev/null; then
+				SRC_APP="$(find "$APP_TMP/unpacked" -maxdepth 2 -name "${APP_NAME}.app" -type d | head -1)"
+				if [ -z "$SRC_APP" ]; then
+					warn "包里没有 ${APP_NAME}.app（先看了一眼压缩包？）"
+				else
+					pkill -f "$APP_DEST" 2>/dev/null || true
+					rm -rf "$APP_DEST"
+					cp -R "$SRC_APP" "$APP_DEST"
+					xattr -dr com.apple.quarantine "$APP_DEST" 2>/dev/null || true
+					APP_VER="$(defaults read "$APP_DEST/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
+					ok "${APP_NAME}${APP_VER:+ ${APP_VER}}（$APP_DEST）"
+				fi
+			else
+				warn "解压失败：$ZIP"
+			fi
+		fi
+
+		rm -rf "$APP_TMP" 2>/dev/null || true
+	fi
+fi
+
+# ---------------------------------------------------------------- 7 自检
 
 step "自检"
 
@@ -415,6 +497,7 @@ ${C_B}装好了${C_0}
   引擎      $APP_BIN ${VERSION}
   配置目录  $AGENT_DIR
   扩展      $EXT_PACKAGE
+$(if [ "$WITH_APP" = 1 ] && [ "$(uname -s)" = "Darwin" ]; then printf '  桌面端    %s.app\n' "$APP_NAME"; fi)
 $(if [ -n "$MCP_OK" ]; then printf '  MCP      %s（已写进 %s/mcp.json）\n' "$(echo $MCP_OK)" "$AGENT_DIR"; fi)
 
 下一步：
@@ -422,6 +505,7 @@ $(if [ -n "$MCP_OK" ]; then printf '  MCP      %s（已写进 %s/mcp.json）\n' 
   1. 进任意项目跑 ${C_B}$APP_BIN${C_0}。第一次会问是否信任这个项目 —— 答「是」，否则扩展全不加载。
   2. gitnexus 要先建索引才有东西可查：${C_B}gitnexus analyze .${C_0}
   3. 看装了什么：${C_B}$APP_BIN list${C_0}、${C_B}$APP_BIN mcp list${C_0}
+$(if [ "$WITH_APP" = 1 ] && [ "$(uname -s)" = "Darwin" ]; then printf '  4. 桌面端：%s打开 %s.app%s（首次启动会让你选工作区）\n' "$C_B" "$APP_NAME" "$C_0"; fi)
 
 ${C_WARN}注意${C_0}：TUI 里那条 "New version ... Run lux update" 现在还别跟 —— 它指的还是上游 pi 的发布源，
       跟着做会把 pi 装回来。等自更新改指我们自己的源再用。
@@ -429,7 +513,7 @@ ${C_WARN}注意${C_0}：TUI 里那条 "New version ... Run lux update" 现在还
 升级回退：
 
   重跑本脚本即可升级。回退到旧版：${C_B}${NPM} i -g ${APP_PACKAGE}@<版本>${C_0}
-  ${C_DIM}（npm 上当前最新是 0.1.4 —— 那是旧引擎，别用 @latest 升级）${C_0}
+  ${C_DIM}（npm 上现在只有 0.0.1 占位版；正式版发上去之前，升级就重跑本脚本）${C_0}
 EOF
 
 if [ -n "$MCP_FAILED" ]; then
