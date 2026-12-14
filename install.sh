@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Lyu Code 安装脚本
+# Lux Code 安装脚本
 #
 # 装四样东西：
-#   1. 引擎        lyu-code（内嵌 pi 1.5.2 的 dist，打补丁后以 lyu 的身份运行）
-#   2. 扩展        @lyu/extensions（记忆 / 守卫 / 统计 / todo / subagent / codegraph / plannotator）
+#   1. 引擎        lux-code（内嵌 pi 1.5.2 的 dist，打补丁后以 lux 的身份运行）
+#   2. 扩展        @lux/extensions（记忆 / 守卫 / 统计 / todo / subagent / codegraph / plannotator）
 #   3. gitnexus    MCP 代码图谱服务（第三方，abhigyanpatwari/gitnexus）
 #   4. codebase-memory-mcp  MCP 代码记忆（第三方）
 #
@@ -12,20 +12,20 @@
 #   ./install.sh                      # 自动选源，装最新版
 #   ./install.sh --from git           # 强制从源码构建（npm 上还没发的版本走这条）
 #   ./install.sh --version 0.2.0      # 指定版本
-#   ./install.sh --skip-mcp           # 只装 lyu，不装两个 MCP 工具
+#   ./install.sh --skip-mcp           # 只装 lux，不装两个 MCP 工具
 #   ./install.sh --dry-run            # 只打印要做什么，一个字节都不改
 #
-# 它不会碰 ~/.pi：`pi` 和 `lyu` 两个引擎各用各的配置目录，互不干扰。
+# 它不会碰 ~/.pi：`pi` 和 `lux` 两个引擎各用各的配置目录，互不干扰。
 #
 # 退出码：0 成功，非 0 失败。任何一步失败都会说清楚哪一步、为什么，不静默降级。
 
 set -euo pipefail
 
-APP_PACKAGE="lyu-code"
-APP_BIN="lyu"
-EXT_PACKAGE="@lyu/extensions"
-REPO_URL="${LYU_REPO:-https://github.com/WeeeeeKdY/lyu-code.git}"
-RAW_BASE="${LYU_RAW:-https://raw.githubusercontent.com/WeeeeeKdY/lyu-code/main}"
+APP_PACKAGE="lux-code"
+APP_BIN="lux"
+EXT_PACKAGE="@lux/extensions"
+REPO_URL="${LUX_REPO:-https://github.com/WeeeeeKdY/lux-code.git}"
+RAW_BASE="${LUX_RAW:-https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main}"
 NODE_MIN_MAJOR=22
 NODE_MIN_MINOR=19
 
@@ -35,7 +35,7 @@ WITH_MCP=1
 DRY_RUN=0
 KEEP_SRC=0
 PREFIX=""
-AGENT_DIR="${LYU_CODING_AGENT_DIR:-$HOME/.lyu/agent}"
+AGENT_DIR="${LUX_CODING_AGENT_DIR:-$HOME/.lux/agent}"
 
 # ---------------------------------------------------------------- 输出
 
@@ -65,18 +65,18 @@ run() {
 
 usage() {
 	cat <<'USAGE'
-Lyu Code 安装脚本
+Lux Code 安装脚本
 
   ./install.sh                     自动选源，装最新版
   ./install.sh --from git          强制从源码构建
   ./install.sh --version 0.2.0     指定版本
-  ./install.sh --skip-mcp          只装 lyu，不装两个 MCP 工具
+  ./install.sh --skip-mcp          只装 lux，不装两个 MCP 工具
   ./install.sh --dry-run           只打印要做什么，一个字节都不改
   ./install.sh --prefix ~/.local   装到指定 npm 前缀（不用 sudo）
-  ./install.sh --agent-dir <dir>   配置目录（默认 ~/.lyu/agent）
+  ./install.sh --agent-dir <dir>   配置目录（默认 ~/.lux/agent）
   ./install.sh --keep-src          保留源码克隆目录，方便排查
 
-它不会碰 ~/.pi：pi 和 lyu 两个引擎各用各的配置目录。
+它不会碰 ~/.pi：pi 和 lux 两个引擎各用各的配置目录。
 USAGE
 	exit 0
 }
@@ -248,7 +248,7 @@ if [ "$DRY_RUN" = 1 ]; then
 elif [ -f "$EXT_DIR/package.json" ]; then
 	ok "扩展包随引擎装好了：$EXT_DIR"
 elif [ -d "$SRC/packages/extensions-pi" ]; then
-	# tarball 里的 `@lyu/extensions` 是 file: 依赖，装完会变成断掉的软链。
+	# tarball 里的 `@lux/extensions` 是 file: 依赖，装完会变成断掉的软链。
 	# 这里用一份真实副本替掉它：引擎按目录加载，副本与软链行为一致，但不会被删源的tmp带走。
 	warn "扩展包是断链（file: 依赖没法随 tarball 走），用源码树补一份真实副本"
 	rm -f "$EXT_DIR"
@@ -397,7 +397,7 @@ else
 
 	# 硬链接到 ~/.pi 的事一次都不该发生，这里只报不改。
 	if [ -d "$HOME/.pi/agent" ]; then
-		info "没动过 ~/.pi（那是 pi 的配置目录，与 lyu 各用各的）"
+		info "没动过 ~/.pi（那是 pi 的配置目录，与 lux 各用各的）"
 	fi
 fi
 
@@ -423,7 +423,7 @@ $(if [ -n "$MCP_OK" ]; then printf '  MCP      %s（已写进 %s/mcp.json）\n' 
   2. gitnexus 要先建索引才有东西可查：${C_B}gitnexus analyze .${C_0}
   3. 看装了什么：${C_B}$APP_BIN list${C_0}、${C_B}$APP_BIN mcp list${C_0}
 
-${C_WARN}注意${C_0}：TUI 里那条 "New version ... Run lyu update" 现在还别跟 —— 它指的还是上游 pi 的发布源，
+${C_WARN}注意${C_0}：TUI 里那条 "New version ... Run lux update" 现在还别跟 —— 它指的还是上游 pi 的发布源，
       跟着做会把 pi 装回来。等自更新改指我们自己的源再用。
 
 升级回退：
@@ -434,7 +434,7 @@ EOF
 
 if [ -n "$MCP_FAILED" ]; then
 	printf '\n%s没装上的：%s%s\n' "$C_WARN" "$(echo $MCP_FAILED)" "$C_0" >&2
-	printf '  lyu 本身是好的，缺的只是 MCP 工具。网络恢复后逐个补：\n' >&2
+	printf '  lux 本身是好的，缺的只是 MCP 工具。网络恢复后逐个补：\n' >&2
 	for tool in $MCP_FAILED; do printf '    %s i -g %s\n' "$NPM" "$tool" >&2; done
 	exit 1
 fi

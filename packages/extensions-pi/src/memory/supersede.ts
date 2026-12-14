@@ -46,7 +46,7 @@ const MAX_SUPERSEDE = 3;
 
 /** 读阈值。`0` / `off` 表示关闭冲突替换。 */
 export function supersedeThreshold(): number {
-	const raw = (process.env.LYU_MEMORY_SUPERSEDE ?? process.env.PI_MEMORY_SUPERSEDE ?? "")
+	const raw = (process.env.LUX_MEMORY_SUPERSEDE ?? process.env.PI_MEMORY_SUPERSEDE ?? "")
 		.trim()
 		.toLowerCase();
 	if (!raw) return DEFAULT_SUPERSEDE_SIMILARITY;

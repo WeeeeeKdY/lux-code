@@ -1,12 +1,12 @@
 {
-  "name": "lyu-code",
+  "name": "lux-code",
   "version": "0.2.0",
   "private": true,
-  "description": "自带引擎的 coding agent：vendored pi 1.5.2 + 7 个随包扩展，只提供 lyu 命令",
+  "description": "自带引擎的 coding agent：vendored pi 1.5.2 + 7 个随包扩展，只提供 lux 命令",
   "type": "module",
   "scripts": {
-    "lyu": "node packages/agent/bin/lyu.js",
-    "init": "node packages/agent/bin/lyu-init.js",
+    "lux": "node packages/agent/bin/lux.js",
+    "init": "node packages/agent/bin/lux-init.js",
     "vendor": "node packages/agent/scripts/vendor.mjs",
     "setup": "npm --prefix packages/extensions-pi install && npm --prefix packages/agent install"
   },
@@ -15,9 +15,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/WeeeeeKdY/lyu-code.git"
+    "url": "https://github.com/WeeeeeKdY/lux-code.git"
   },
-  "homepage": "https://github.com/WeeeeeKdY/lyu-code",
+  "homepage": "https://github.com/WeeeeeKdY/lux-code",
   "keywords": [
     "coding-agent",
     "ai",

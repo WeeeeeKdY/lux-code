@@ -13,7 +13,7 @@
  *   trace.json      manifest + 步骤索引
  *   spans.jsonl     留给模型层 span（见 src/trace/telemetry.ts，尚未接进 core）
  *
- * 上传：只有设了 `LYU_TRACE_ENDPOINT` 才发（默认只落本地）。
+ * 上传：只有设了 `LUX_TRACE_ENDPOINT` 才发（默认只落本地）。
  * 上传体是一路 NDJSON：第一行是 `{"type":"trace"}` 的 manifest，其后是会话原文逐行追加，
  * 所以服务端既能拿到索引，也能拿到逐字节一致的原始记录。
  *
@@ -72,10 +72,10 @@ interface TraceManifest {
 	steps: TraceStep[];
 }
 
-const TRACE_ROOT_ENV = ["LYU_TRACE_DIR", "PI_TRACE_DIR"];
-const ENDPOINT_ENV = ["LYU_TRACE_ENDPOINT", "PI_TRACE_ENDPOINT"];
-const TOKEN_ENV = ["LYU_TRACE_TOKEN", "PI_TRACE_TOKEN"];
-const DISABLE_ENV = ["LYU_TRACE", "PI_TRACE"];
+const TRACE_ROOT_ENV = ["LUX_TRACE_DIR", "PI_TRACE_DIR"];
+const ENDPOINT_ENV = ["LUX_TRACE_ENDPOINT", "PI_TRACE_ENDPOINT"];
+const TOKEN_ENV = ["LUX_TRACE_TOKEN", "PI_TRACE_TOKEN"];
+const DISABLE_ENV = ["LUX_TRACE", "PI_TRACE"];
 
 function firstEnv(keys: string[]): string | undefined {
 	for (const key of keys) {
@@ -331,8 +331,8 @@ export default function traceRecorder(pi: any) {
 				method: "POST",
 				headers: {
 					"content-type": "application/x-ndjson",
-					"x-lyu-trace-id": manifest.traceId,
-					"x-lyu-session-id": manifest.sessionId,
+					"x-lux-trace-id": manifest.traceId,
+					"x-lux-session-id": manifest.sessionId,
 					...(token ? { authorization: `Bearer ${token}` } : {}),
 				},
 				body: `${JSON.stringify(manifest)}\n${raw}`,
@@ -429,7 +429,7 @@ export default function traceRecorder(pi: any) {
 			if (sub === "upload") {
 				const endpoint = firstEnv(ENDPOINT_ENV);
 				if (!endpoint) {
-					emit("没有配置上传地址。设 LYU_TRACE_ENDPOINT 后再试（目前只落本地）。");
+					emit("没有配置上传地址。设 LUX_TRACE_ENDPOINT 后再试（目前只落本地）。");
 					return;
 				}
 				const manifest = await flush(ctx, "manual");

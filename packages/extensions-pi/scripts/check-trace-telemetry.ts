@@ -115,7 +115,7 @@ const rootForCarry = spans.find((span) => span.name === "root-for-carry");
 assert.ok(propagated && rootForCarry, "propagation 之后的 span 没落地");
 assert.equal(propagated.parentId, rootForCarry.id, "跨上下文之后父子链断了");
 assert.equal(propagated.traceId, "trace-abc", "跨上下文之后 traceId 变了");
-assert.deepEqual(carrierKeys.sort(), ["x-lyu-span-id", "x-lyu-trace-id"], "carrier 头不对");
+assert.deepEqual(carrierKeys.sort(), ["x-lux-span-id", "x-lux-trace-id"], "carrier 头不对");
 
 // ── 6：外来上下文不伪造 link ──────────────────────────────────────────────────
 await telemetry.startSpan({ name: "linker" }, (span) => {

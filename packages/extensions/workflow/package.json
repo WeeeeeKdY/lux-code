@@ -1,7 +1,7 @@
 {
-  "name": "lyu-extension-workflow",
+  "name": "lux-extension-workflow",
   "version": "0.2.0",
-  "description": "Workflow extension for lyu-code — visually compose multi-agent pipelines",
+  "description": "Workflow extension for lux-code — visually compose multi-agent pipelines",
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
@@ -29,7 +29,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/WeeeeeKdY/lyu-code.git",
+    "url": "https://github.com/WeeeeeKdY/lux-code.git",
     "directory": "packages/extensions/workflow"
   }
 }

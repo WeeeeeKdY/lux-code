@@ -1,13 +1,13 @@
 /**
  * WF Agent Guard Extension — Workflow 子进程的 per-agent 工具隔离守卫 + 提问通道
  *
- * 被 workflow 引擎 spawn 的 `lyu --print` 子进程加载。
+ * 被 workflow 引擎 spawn 的 `lux --print` 子进程加载。
  *
  * 职责：
  *   1. 读取 WORKFLOW_TOOLS_WHITELIST / WORKFLOW_TOOLS_BLACKLIST，
  *      在 agent 启动前通过 setActiveTools() 真正限制可用工具集。
  *   2. 若存在 WORKFLOW_PROGRESS_URL，把每次工具调用回报给宿主进程。
- *      `lyu --print` 是把整段回复攒在最后一次性打印的（实测首个字节在 8.8s、只有 1 个
+ *      `lux --print` 是把整段回复攒在最后一次性打印的（实测首个字节在 8.8s、只有 1 个
  *      chunk），所以光看子进程 stdout 根本拿不到「节点正在干什么」。工具调用是唯一
  *      可靠的过程信号，它就发生在这个扩展里。
  *   3. 若存在 WORKFLOW_ASK_URL（由 workflow 引擎注入），注册 ask_user 工具：
@@ -17,7 +17,7 @@
  * 用法（由 workflow 引擎自动构造，无需用户手动操作）:
  *   WORKFLOW_TOOLS_WHITELIST=read,bash \
  *   WORKFLOW_ASK_URL=http://127.0.0.1:18789/api/ask?wf=..&token=.. \
- *   lyu --print --no-extensions -e /path/to/wf-agent-guard "prompt"
+ *   lux --print --no-extensions -e /path/to/wf-agent-guard "prompt"
  */
 
 import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";

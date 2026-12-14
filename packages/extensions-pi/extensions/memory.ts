@@ -40,7 +40,7 @@ const DISABLED = process.env.PI_MEMORY_MODE === "off";
 type InjectMode = "off" | "brief" | "full";
 
 function resolveInjectMode(): InjectMode {
-	const raw = (process.env.LYU_MEMORY_INJECT ?? process.env.PI_MEMORY_INJECT ?? "").trim().toLowerCase();
+	const raw = (process.env.LUX_MEMORY_INJECT ?? process.env.PI_MEMORY_INJECT ?? "").trim().toLowerCase();
 	if (raw === "off" || raw === "0" || raw === "no" || raw === "false") return "off";
 	if (raw === "full" || raw === "all") return "full";
 	return "brief";

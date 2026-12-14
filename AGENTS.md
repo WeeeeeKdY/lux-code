@@ -1,7 +1,7 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **Lyu-code** (409 symbols, 483 relationships, 7 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **Lux-code** (409 symbols, 483 relationships, 7 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -24,10 +24,10 @@ This project is indexed by GitNexus as **Lyu-code** (409 symbols, 483 relationsh
 
 | Resource | Use for |
 |----------|---------|
-| `gitnexus://repo/Lyu-code/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/Lyu-code/clusters` | All functional areas |
-| `gitnexus://repo/Lyu-code/processes` | All execution flows |
-| `gitnexus://repo/Lyu-code/process/{name}` | Step-by-step execution trace |
+| `gitnexus://repo/Lux-code/context` | Codebase overview, check index freshness |
+| `gitnexus://repo/Lux-code/clusters` | All functional areas |
+| `gitnexus://repo/Lux-code/processes` | All execution flows |
+| `gitnexus://repo/Lux-code/process/{name}` | Step-by-step execution trace |
 
 ## CLI
 

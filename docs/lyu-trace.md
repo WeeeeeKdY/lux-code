@@ -18,7 +18,7 @@
 
 ## 1. 档 1：trace-recorder 扩展（已实现）
 
-`packages/extensions-pi/extensions/trace-recorder.ts`，随 `@lyu/extensions` 一起加载，不动 core。
+`packages/extensions-pi/extensions/trace-recorder.ts`，随 `@lux/extensions` 一起加载，不动 core。
 
 **做法：整包复制，不提炼。**
 会话文件原样复制一份，另生成一份 manifest 索引。不做「改写成 span」，因为提炼会丢东西（工具参数、工具输出、上下文注入），而 trace 的价值恰恰在能完整回放。
@@ -37,14 +37,14 @@
 
 **触发时机**：`agent_settled`（每回合结束，崩溃最多丢最后一回合）+ `session_shutdown`（退出兜底）。源文件 `size:mtime` 没变就整个跳过，避免长会话每回合整包复制。
 
-**上传**：只有设了 `LYU_TRACE_ENDPOINT` 才发，默认只落本地。上传体是**一路 NDJSON**：第一行 manifest（`{"type":"trace",…}`），其后是会话原文逐行追加 —— 服务端既拿索引，也拿逐字节一致的原始记录。内容指纹没变不重复传。
+**上传**：只有设了 `LUX_TRACE_ENDPOINT` 才发，默认只落本地。上传体是**一路 NDJSON**：第一行 manifest（`{"type":"trace",…}`），其后是会话原文逐行追加 —— 服务端既拿索引，也拿逐字节一致的原始记录。内容指纹没变不重复传。
 
 | 环境变量 | 作用 |
 |---|---|
-| `LYU_TRACE` / `PI_TRACE` | `0/false/no/off` 关闭整个记录器 |
-| `LYU_TRACE_DIR` / `PI_TRACE_DIR` | 覆盖落盘根目录 |
-| `LYU_TRACE_ENDPOINT` / `PI_TRACE_ENDPOINT` | 开上传（HTTP POST） |
-| `LYU_TRACE_TOKEN` / `PI_TRACE_TOKEN` | 上传带 `Authorization: Bearer` |
+| `LUX_TRACE` / `PI_TRACE` | `0/false/no/off` 关闭整个记录器 |
+| `LUX_TRACE_DIR` / `PI_TRACE_DIR` | 覆盖落盘根目录 |
+| `LUX_TRACE_ENDPOINT` / `PI_TRACE_ENDPOINT` | 开上传（HTTP POST） |
+| `LUX_TRACE_TOKEN` / `PI_TRACE_TOKEN` | 上传带 `Authorization: Bearer` |
 
 **命令**：`/trace` 看本次会话摘要，`/trace path` 只看目录，`/trace upload` 立即上传。
 
@@ -56,7 +56,7 @@
 
 - span：父子关系、属性、事件（相对 span 起点的时间偏移）、links、`ok`/`error` 状态；抛错也会落地（否则失败请求在 trace 里消失）
 - metrics：counter / upDownCounter / histogram，按 attributes 分桶聚合 `count/sum/min/max`，`flushMetrics()` 取走并清零
-- propagation：`x-lyu-trace-id` / `x-lyu-span-id` 注入与还原，跨上下文父子链不断
+- propagation：`x-lux-trace-id` / `x-lux-span-id` 注入与还原，跨上下文父子链不断
 - 认不出来的上下文**不伪造 link**（假 id 比没有更糟）
 
 **类型级一致性**：`@earendil-works/pi-telemetry` 只是 devDependency，**钉死 1.5.2**（与引擎同版本，漂了校验就失去意义）。`test/telemetry.conformance.ts` + `tsconfig.json` 用 `tsc --noEmit` 证明它真的满足上游接口 —— 上游改接口这里就红。
@@ -71,9 +71,9 @@
 
 | 验证 | 结果 |
 |---|---|
-| 沙盒真回合（`LYU_CODING_AGENT_DIR` 隔离） | 产出 `traces/<date>/<sessionId>/{session.jsonl,trace.json}`；副本与原文件 **sha1 一致** |
+| 沙盒真回合（`LUX_CODING_AGENT_DIR` 隔离） | 产出 `traces/<date>/<sessionId>/{session.jsonl,trace.json}`；副本与原文件 **sha1 一致** |
 | 数字自洽 | 2 次 bash → `toolCalls:2 toolResults:2`，步骤顺序 assistant→tool→result，`modelMs(35950) ≤ wallMs(36122)` |
-| 上传 | 本地 sink 收到 1 次 POST，`content-type: application/x-ndjson`，`x-lyu-trace-id` 正确，`authorization` 正确；上传体首行 manifest，其余与会话原文逐字节一致 |
+| 上传 | 本地 sink 收到 1 次 POST，`content-type: application/x-ndjson`，`x-lux-trace-id` 正确，`authorization` 正确；上传体首行 manifest，其余与会话原文逐字节一致 |
 | 去重 | 两个落盘时机只产生 **1 次**上传 |
 | `/trace` 命令 | 真实 TUI 里跑一回合后敲 `/trace`，正确打印 trace id / 路径 / 轮数 / 工具明细 / token / 成本 |
 | adapter | `tsc --noEmit` 通过；负控（故意写错类型）报错；6 项语义自检通过 |

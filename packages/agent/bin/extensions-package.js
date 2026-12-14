@@ -1,7 +1,7 @@
 /**
- * 找到 @lyu/extensions 的包根 + 里面某个源文件。
+ * 找到 @lux/extensions 的包根 + 里面某个源文件。
  *
- * 为什么要单独一个模块：引擎在 bin/lyu.js 里要拿包根去注册，bin/lyu-init.js 要拿源文件去跑，
+ * 为什么要单独一个模块：引擎在 bin/lux.js 里要拿包根去注册，bin/lux-init.js 要拿源文件去跑，
  * 两处都得指向「同一个、已经从 npm 解析好的」位置，不能各写一份相对路径 —— 装到全局以后
  * 相对路径和源码树的形状是不一样的。
  *
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 /** @returns {{ root: string } | { error: Error }} */
 export function resolveExtensionsPackage() {
 	try {
-		return { root: dirname(fileURLToPath(import.meta.resolve("@lyu/extensions/package.json"))) };
+		return { root: dirname(fileURLToPath(import.meta.resolve("@lux/extensions/package.json"))) };
 	} catch (error) {
 		return { error };
 	}

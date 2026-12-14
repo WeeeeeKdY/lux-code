@@ -2,9 +2,9 @@
 /**
  * 把 pi 引擎的 dist 拉进本包。
  *
- * 为什么要有这一步：我们要的是「装完 lyu 就是完整引擎」，不是壳。
+ * 为什么要有这一步：我们要的是「装完 lux 就是完整引擎」，不是壳。
  * 上游发布的 dist 是自包含的 bundle，把它放进我们自己的包里、配上我们自己的
- * package.json（name/bin/piConfig），引擎的身份、配置目录、命令名就全是 lyu 的，
+ * package.json（name/bin/piConfig），引擎的身份、配置目录、命令名就全是 lux 的，
  * 而且一行上游源码都不用改 —— 上游升级只要改 package.json 里的 vendor.piCLI。
  *
  * 用法：
@@ -42,13 +42,13 @@ if (!forced && existsSync(stampPath) && readFileSync(stampPath, "utf8").trim() =
  *
  * 补丁分两类，判据不同，别混着用：
  *
- *   kind: "brand" —— 换品牌。铁律是「绝不硬编成 Lyu」：只许把写死的 pi 换成从
+ *   kind: "brand" —— 换品牌。铁律是「绝不硬编成 Lux」：只许把写死的 pi 换成从
  *     APP_NAME 派生，APP_NAME = "pi" 时结果必须与上游逐字节等价。做不到等价的，
  *     不属于这一类。
  *
  *   kind: "policy" —— 换行为：发布源、遥测、外链。这一类天生做不到与上游等价
  *     （上游就是要往 pi.dev 报，我们就是要不报），所以判据换成：
- *       1) 每条都带环境变量出口，用户能改回去（LYU_*_URL）；
+ *       1) 每条都带环境变量出口，用户能改回去（LUX_*_URL）；
  *       2) 必须在 NOTICE.md 里列出来，写清改了什么、为什么；
  *       3) 必须有 expect 计数，命中数不对就中止 —— 上游多一处或少一处都要当场发现。
  *
@@ -59,8 +59,8 @@ if (!forced && existsSync(stampPath) && readFileSync(stampPath, "utf8").trim() =
 /**
  * 生成"把 APP_NAME 首字母大写"的 dist 源码片段。
  *
- * 为什么要在补丁里拼这段代码：APP_NAME 是 "lyu"（小写，命令行名要小写），
- * 所以品牌名出现在句首时必须自己大写 —— 否则横幅下面会印出「lyu can explain…」。
+ * 为什么要在补丁里拼这段代码：APP_NAME 是 "lux"（小写，命令行名要小写），
+ * 所以品牌名出现在句首时必须自己大写 —— 否则横幅下面会印出「lux can explain…」。
  * 字标处上游本来就是 charAt(0).toUpperCase()，这里保持一致。
  */
 const CAP_NAME = "${APP_NAME.charAt(0).toUpperCase()}${APP_NAME.slice(1)}";
@@ -126,11 +126,11 @@ const PATCHES = [
 	{
 		id: "release-channel",
 		kind: "policy",
-		why: "版本检查 / lyu update 的发布源。上游指 pi.dev，跟着跑会把上游 pi 装回来；改成我们自己的 npm 包 —— 装不装得上由我们的发布决定，不再是上游的发布决定",
+		why: "版本检查 / lux update 的发布源。上游指 pi.dev，跟着跑会把上游 pi 装回来；改成我们自己的 npm 包 —— 装不装得上由我们的发布决定，不再是上游的发布决定",
 		patches: [
 			{
 				find: '"https://pi.dev/api/latest-version"',
-				replace: '(process.env.LYU_LATEST_VERSION_URL || "https://registry.npmjs.org/lyu-code/latest")',
+				replace: '(process.env.LUX_LATEST_VERSION_URL || "https://registry.npmjs.org/lux-code/latest")',
 				required: true,
 				expect: 2,
 			},
@@ -144,7 +144,7 @@ const PATCHES = [
 			{
 				only: "modes/interactive/interactive-mode.js",
 				find: "    reportInstallTelemetry(version) {\n        if (process.env.PI_OFFLINE) {",
-				replace: "    reportInstallTelemetry(version) {\n        return; // lyu: 安装遥测已移除，见 NOTICE.md\n        if (process.env.PI_OFFLINE) {",
+				replace: "    reportInstallTelemetry(version) {\n        return; // lux: 安装遥测已移除，见 NOTICE.md\n        if (process.env.PI_OFFLINE) {",
 				required: true,
 				expect: 1,
 			},
@@ -164,7 +164,7 @@ const PATCHES = [
 		patches: [
 			{
 				find: '"https://pi.dev/changelog"',
-				replace: '(process.env.LYU_CHANGELOG_URL || "https://github.com/WeeeeeKdY/lyu-code/releases")',
+				replace: '(process.env.LUX_CHANGELOG_URL || "https://github.com/WeeeeeKdY/lux-code/releases")',
 				required: true,
 				expect: 2,
 			},
@@ -180,7 +180,7 @@ const PATCHES = [
 				find:
 					'process.platform === "win32"\n                            ? \'powershell -c "irm https://pi.dev/install.ps1 | iex"\'\n' +
 					'                            : "curl -fsSL https://pi.dev/install.sh | sh"',
-				replace: '"https://github.com/WeeeeeKdY/lyu-code#install"',
+				replace: '"https://github.com/WeeeeeKdY/lux-code#install"',
 				required: true,
 				expect: 1,
 			},
@@ -189,7 +189,7 @@ const PATCHES = [
 				find:
 					'process.platform==="win32"?\'powershell -c "irm https://pi.dev/install.ps1 | iex"\'' +
 					':"curl -fsSL https://pi.dev/install.sh | sh"',
-				replace: '"https://github.com/WeeeeeKdY/lyu-code#install"',
+				replace: '"https://github.com/WeeeeeKdY/lux-code#install"',
 				required: true,
 				expect: 1,
 			},
@@ -204,7 +204,7 @@ const PATCHES = [
 				// config.js 里本来就在模板串里，直接插值即可
 				only: "config.js",
 				find: "`Download from: https://github.com/earendil-works/pi/releases/latest`",
-				replace: "`Download from: ${process.env.LYU_DOWNLOAD_URL || \"https://github.com/WeeeeeKdY/lyu-code/releases/latest\"}`",
+				replace: "`Download from: ${process.env.LUX_DOWNLOAD_URL || \"https://github.com/WeeeeeKdY/lux-code/releases/latest\"}`",
 				required: true,
 				expect: 1,
 			},
@@ -212,7 +212,7 @@ const PATCHES = [
 				// bundle 里是双引号字面量，必须连引号一起换成模板串，否则插值不会求值
 				only: "bundle/chunks/",
 				find: '"Download from: https://github.com/earendil-works/pi/releases/latest"',
-				replace: "`Download from: ${process.env.LYU_DOWNLOAD_URL || \"https://github.com/WeeeeeKdY/lyu-code/releases/latest\"}`",
+				replace: "`Download from: ${process.env.LUX_DOWNLOAD_URL || \"https://github.com/WeeeeeKdY/lux-code/releases/latest\"}`",
 				required: true,
 				expect: 1,
 			},
@@ -287,7 +287,7 @@ function applyPatches(distDir) {
 	}
 }
 
-const tmp = mkdtempSync(join(tmpdir(), "lyu-vendor-"));
+const tmp = mkdtempSync(join(tmpdir(), "lux-vendor-"));
 try {
 	const spec = `@earendil-works/pi-coding-agent@${version}`;
 	console.log(`[vendor] 取 ${spec}`);

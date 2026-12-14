@@ -3,7 +3,7 @@
  *
  *   node test/ask.e2e.mjs
  *
- * 用 LYU_WORKFLOW_AGENT_COMMAND 指向 test/fake-agent.sh 冒充节点 agent，
+ * 用 LUX_WORKFLOW_AGENT_COMMAND 指向 test/fake-agent.sh 冒充节点 agent，
  * 覆盖四条路径：
  *   1. 提问 -> WS 广播 -> 前端回答 -> agent 拿到回答继续
  *   2. 无人回答 -> 超时兜底（agent 收到 timedOut，自己拿主意）
@@ -24,9 +24,9 @@ const FAKE_AGENT = path.join(TEST_DIR, "fake-agent.sh");
 fs.chmodSync(FAKE_AGENT, 0o755);
 
 // 必须在本模块 import 之前设置（扩展在加载时读）
-process.env.LYU_WORKFLOW_NO_OPEN = "1"; // 别真的弹浏览器
-process.env.LYU_WORKFLOW_ISOLATED = "1"; // 不自动启动、不荠用别人的服务
-process.env.LYU_WORKFLOW_AGENT_COMMAND = FAKE_AGENT;
+process.env.LUX_WORKFLOW_NO_OPEN = "1"; // 别真的弹浏览器
+process.env.LUX_WORKFLOW_ISOLATED = "1"; // 不自动启动、不荠用别人的服务
+process.env.LUX_WORKFLOW_AGENT_COMMAND = FAKE_AGENT;
 process.env.WORKFLOW_ASK_TIMEOUT_MS = "3000";
 
 // ─── 用 stub 启动 workflow 服务 ─────────────────────────────────

@@ -142,7 +142,7 @@ function seedStore() {
 	const dir = tempDir();
 	const records = [
 		makeNote("pi 的 before_agent_start 可以返回 message 注入上下文", { cwd: "/Users/liuyuan/my-RTR", now: 100 }),
-		makeNote("lyu 的 workflow 编辑器固定跑在 18789 端口", { cwd: "/Users/liuyuan/Lyu-code", now: 200 }),
+		makeNote("lux 的 workflow 编辑器固定跑在 18789 端口", { cwd: "/Users/liuyuan/Lux-code", now: 200 }),
 		makeNote("onnxruntime-node 有 291MB，多平台二进制可以裁", { cwd: "/Users/liuyuan/my-RTR", now: 300 }),
 	].map((r) => r!);
 	const vectors = [vec(1, 0, 0, 0), vec(0, 1, 0, 0), vec(0.9, 0.3, 0, 0)];
@@ -176,10 +176,10 @@ check("minScore 过滤掉不相关", () => {
 check("同项目加权把本地经验顶上来", () => {
 	const { dir, store } = seedStore();
 	try {
-		// query 略偏 Lyu 那条(0,1)：Lyu=0.95，RTR 两条 0.30 / 0.56
+		// query 略偏 Lux 那条(0,1)：Lux=0.95，RTR 两条 0.30 / 0.56
 		const query = vec(0.3, 0.95, 0, 0);
 		const flat = searchMemory(store, query, { minScore: 0, projectBoost: 0, limit: 3 });
-		assert.equal(flat[0].record.project, "liuyuan/Lyu-code");
+		assert.equal(flat[0].record.project, "liuyuan/Lux-code");
 		const boosted = searchMemory(store, query, {
 			minScore: 0,
 			projectBoost: 0.5,
@@ -276,21 +276,21 @@ check("captureFromMessages 抽标题/正文/文件", () => {
 			role: "assistant",
 			content: [
 				{ type: "text", text: "改完了，问题在于反推槽位会把刚标记的自己算进去。" },
-				{ type: "toolCall", name: "edit", input: { path: "/Users/liuyuan/Lyu-code/src/index.ts" } },
-				{ type: "toolCall", name: "read", input: { file_path: "/Users/liuyuan/Lyu-code/src/run-history.ts" } },
+				{ type: "toolCall", name: "edit", input: { path: "/Users/liuyuan/Lux-code/src/index.ts" } },
+				{ type: "toolCall", name: "read", input: { file_path: "/Users/liuyuan/Lux-code/src/run-history.ts" } },
 			],
 		},
 	];
-	const record = captureFromMessages(messages, { cwd: "/Users/liuyuan/Lyu-code", now: 5000 });
+	const record = captureFromMessages(messages, { cwd: "/Users/liuyuan/Lux-code", now: 5000 });
 	assert.ok(record);
 	assert.equal(record.title, "帮我把 workflow 的并发改成显式计数器 第二行");
 	assert.match(record.text, /反推槽位/);
 	assert.deepEqual(record.files.sort(), [
-		"/Users/liuyuan/Lyu-code/src/index.ts",
-		"/Users/liuyuan/Lyu-code/src/run-history.ts",
+		"/Users/liuyuan/Lux-code/src/index.ts",
+		"/Users/liuyuan/Lux-code/src/run-history.ts",
 	]);
 	assert.equal(record.kind, "session");
-	assert.equal(record.project, projectKey("/Users/liuyuan/Lyu-code"));
+	assert.equal(record.project, projectKey("/Users/liuyuan/Lux-code"));
 });
 
 check("空会话不产生记忆", () => {
@@ -346,8 +346,8 @@ check("低价值会话不产生记忆（防污染检索）", () => {
 // ------------------------------------------------------- 词汇重叠门（关键）
 
 check("token 化：拉丁标识符 + 汉字 bigram，滤掉疑问词", () => {
-	const t = tokens("Lyu 那个编辑器界面，端口号是多少？typebox 怎么 import");
-	assert.ok(t.has("lyu"), "短标识符也要留");
+	const t = tokens("Lux 那个编辑器界面，端口号是多少？typebox 怎么 import");
+	assert.ok(t.has("lux"), "短标识符也要留");
 	assert.ok(t.has("端口"), "端口号 → 端口 bigram");
 	assert.ok(t.has("typebox"));
 	assert.ok(t.has("import"));
@@ -630,7 +630,7 @@ check("自动取代的门槛：同话题但两条不同事实，不该被取代"
 	const dir = tempDir();
 	try {
 		// 向量给成完全一致（余弦 1.0），只靠共享词那一关拦住 —— 这是实测出来的真风险
-		seed(dir, "记忆库存在 ~/.lyu/agent/memory", { now: 1000 });
+		seed(dir, "记忆库存在 ~/.lux/agent/memory", { now: 1000 });
 		const other = makeNote("记忆注入走 before_agent_start 钩子", {
 			cwd: "/tmp/proj",
 			now: 2000,

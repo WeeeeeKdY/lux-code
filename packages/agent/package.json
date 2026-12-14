@@ -1,15 +1,15 @@
 {
-  "name": "lyu-code",
+  "name": "lux-code",
   "version": "0.2.0",
-  "description": "Lyu — 自带引擎与扩展的 coding agent（引擎随包发布，非薄壳）",
+  "description": "Lux — 自带引擎与扩展的 coding agent（引擎随包发布，非薄壳）",
   "type": "module",
   "bin": {
-    "lyu": "bin/lyu.js",
-    "lyu-init": "bin/lyu-init.js"
+    "lux": "bin/lux.js",
+    "lux-init": "bin/lux-init.js"
   },
   "piConfig": {
-    "name": "lyu",
-    "configDir": ".lyu"
+    "name": "lux",
+    "configDir": ".lux"
   },
   "files": [
     "README.md",
@@ -28,7 +28,7 @@
     "prepack": "node scripts/vendor.mjs"
   },
   "dependencies": {
-    "@lyu/extensions": "file:../extensions-pi",
+    "@lux/extensions": "file:../extensions-pi",
     "@earendil-works/pi-agent-core": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-codemode": "1.5.2",
@@ -57,14 +57,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/WeeeeeKdY/lyu-code.git",
+    "url": "https://github.com/WeeeeeKdY/lux-code.git",
     "directory": "packages/agent"
   },
   "license": "MIT",
   "keywords": [
     "coding-agent",
     "ai",
-    "lyu",
+    "lux",
     "pi"
   ]
 }

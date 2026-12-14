@@ -1,5 +1,5 @@
 /**
- * Workflow Extension for lyu-code
+ * Workflow Extension for lux-code
  *
  * /workflow — 打开本地前端页面，可视化编排多 agent 工作流
  *
@@ -25,7 +25,7 @@
  * 环境变量：
  *   WORKFLOW_ASK_TIMEOUT_MS  单个提问的等待上限（默认 10 分钟）
  *   WORKFLOW_NODE_TIMEOUT_MS 单个节点的硬上限（默认 60 分钟）
- *   LYU_WORKFLOW_NO_OPEN=1   不自动打开浏览器（测试/无头）
+ *   LUX_WORKFLOW_NO_OPEN=1   不自动打开浏览器（测试/无头）
  *   WORKFLOW_MAX_CONCURRENT  同时跑几个工作流（默认 3，超出的排队）
  *   WORKFLOW_AUTH_TOKEN      开令牌门禁并指定令牌；接口与 WS 都必须带它
  *   WORKFLOW_REQUIRE_TOKEN=1 开令牌门禁，令牌用端口文件里那把（0600，本用户可读）
@@ -33,7 +33,7 @@
  * 安全边界：只监听 127.0.0.1；Host 必须是自己（挡 DNS rebinding）；带 Origin 的
  * 请求必须来自编辑器自己的源（挡网页对本机端口的跨站 WS/表单）。这三条默认生效，
  * 足以挡住「随便打开一个网页就被驱动我的 agent」。令牌是额外的、可选的第四层，
- * 用于本机还有别的用户/别的进程的场景——开了之后 Lyu 的固定地址按钮拿不到令牌，
+ * 用于本机还有别的用户/别的进程的场景——开了之后 Lux 的固定地址按钮拿不到令牌，
  * 需要改用 /workflow 给出的链接。
  */
 
@@ -66,7 +66,7 @@ const DEFAULT_PORT = 18789;
  * 别处只许引用 `port` 变量。
  */
 const CONFIGURED_PORT =
-  Number(process.env.WORKFLOW_PORT ?? process.env.LYU_WORKFLOW_PORT) || DEFAULT_PORT;
+  Number(process.env.WORKFLOW_PORT ?? process.env.LUX_WORKFLOW_PORT) || DEFAULT_PORT;
 
 // ─── Workflow 数据模型 ─────────────────────────────────────────────
 
@@ -438,7 +438,7 @@ function cancelAsksFor(workflowId: string, answer: AskAnswer = { cancelled: true
 /**
  * 节点进度缓冲：wfId → nodeId → 最近若干行。
  *
- * 为什么需要它：`lyu --print` 把整段回复攒到最后一次打印，节点 stdout 在跑的过程中
+ * 为什么需要它：`lux --print` 把整段回复攒到最后一次打印，节点 stdout 在跑的过程中
  * 是空的，页面上只能看到整体 RUNNING。真正的过程信号来自节点里的 guard 扩展上报的
  * 工具调用（见 wf-agent-guard 的 registerProgress）。
  */
@@ -1337,7 +1337,7 @@ async function executeAgentNode(
     resolveCustomTools(node);
   }
 
-  const cmdName = process.env.LYU_WORKFLOW_AGENT_COMMAND || "lyu";
+  const cmdName = process.env.LUX_WORKFLOW_AGENT_COMMAND || "lux";
   // 每个节点是独立的临时会话；仅加载本包的工具守卫。
   const args: string[] = ["--print", "--no-session", "--no-extensions"];
 
@@ -1517,9 +1517,9 @@ function topoLayers(nodes: WorkflowNode[], edges: WorkflowEdge[]): WorkflowNode[
 
 // ─── 启停 ──────────────────────────────────────────────────────────
 
-/** 打开浏览器；测试/无头环境下用 LYU_WORKFLOW_NO_OPEN=1 跳过 */
+/** 打开浏览器；测试/无头环境下用 LUX_WORKFLOW_NO_OPEN=1 跳过 */
 function openBrowser(url: string) {
-  if (process.env.LYU_WORKFLOW_NO_OPEN === "1") return;
+  if (process.env.LUX_WORKFLOW_NO_OPEN === "1") return;
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
   try { execSync(`${cmd} "${url}"`, { stdio: "ignore" }); } catch { /* ok */ }
 }
@@ -1674,21 +1674,21 @@ let authToken = process.env.WORKFLOW_AUTH_TOKEN ?? "";
 /**
  * 引擎的配置目录。
  *
- * 引擎按 `${APP_NAME}_CODING_AGENT_DIR` 命名环境变量，`pi` 与 `lyu` 两个产品都认；
+ * 引擎按 `${APP_NAME}_CODING_AGENT_DIR` 命名环境变量，`pi` 与 `lux` 两个产品都认；
  * 都没设时按「文件系统里真实存在的那个」探测，最后才回退旧路径。
  * 与 extensions-pi 的同名实现保持同一优先级 —— 两个包各自独立发布，不能互相 import。
  */
 function agentDirPath(): string {
-  for (const key of ["LYU_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PI_AGENT_DIR"]) {
+  for (const key of ["LUX_CODING_AGENT_DIR", "PI_CODING_AGENT_DIR", "PI_AGENT_DIR"]) {
     const value = process.env[key];
     if (value) return value.startsWith("~") ? path.join(os.homedir(), value.slice(1)) : value;
   }
-  const lyu = path.join(os.homedir(), ".lyu", "agent");
-  if (fs.existsSync(lyu)) return lyu;
+  const lux = path.join(os.homedir(), ".lux", "agent");
+  if (fs.existsSync(lux)) return lux;
   return path.join(os.homedir(), ".pi", "agent");
 }
 
-// 服务地址落盘，供 Lyu 等外部 UI 读取（纯诊断/便利，写入失败不影响运行）
+// 服务地址落盘，供 Lux 等外部 UI 读取（纯诊断/便利，写入失败不影响运行）
 const PORT_FILE = path.join(agentDirPath(), "workflow-server.json");
 
 /**
@@ -1702,8 +1702,8 @@ const answerToken = crypto.randomBytes(24).toString("hex");
 
 function writePortFile(actualPort: number) {
   // 隔离运行的实例（测试）是临时的，不该改写这个指针：否则指向一个随时会退出的
-  // 端口，别的会话和 Lyu 读到的都是假地址。
-  if (process.env.LYU_WORKFLOW_ISOLATED === "1") return;
+  // 端口，别的会话和 Lux 读到的都是假地址。
+  if (process.env.LUX_WORKFLOW_ISOLATED === "1") return;
   try {
     fs.mkdirSync(path.dirname(PORT_FILE), { recursive: true });
     fs.writeFileSync(PORT_FILE, JSON.stringify({
@@ -1783,7 +1783,7 @@ async function answerAsk(askId: string, answer: string): Promise<boolean> {
  * 已经有服务占着默认端口时直接沿用，不要另起一个各管各的 workflows 表。
  */
 async function probeExistingServer(): Promise<number | null> {
-  if (process.env.LYU_WORKFLOW_ISOLATED === "1") return null;
+  if (process.env.LUX_WORKFLOW_ISOLATED === "1") return null;
   try {
     const res = await fetch(`http://127.0.0.1:${CONFIGURED_PORT}/api/status`, {
       signal: AbortSignal.timeout(700),
@@ -1927,9 +1927,9 @@ export default function (pi: ExtensionAPI) {
 
   console.error("[workflow] Extension loaded — /workflow to open editor");
 
-  // 默认在会话启动时就把服务拉起来：Lyu 的「Workflow」按钮是固定地址，
-  // 不能依赖用户先手动敲一次 /workflow。LYU_WORKFLOW_AUTOSTART=0 可关。
-  if (process.env.LYU_WORKFLOW_AUTOSTART !== "0" && process.env.LYU_WORKFLOW_ISOLATED !== "1") {
+  // 默认在会话启动时就把服务拉起来：Lux 的「Workflow」按钮是固定地址，
+  // 不能依赖用户先手动敲一次 /workflow。LUX_WORKFLOW_AUTOSTART=0 可关。
+  if (process.env.LUX_WORKFLOW_AUTOSTART !== "0" && process.env.LUX_WORKFLOW_ISOLATED !== "1") {
     void ensureServer()
       .then(p => console.error(`[workflow] Server ready http://127.0.0.1:${p}`))
       .catch(e => console.error(`[workflow] Autostart failed: ${e?.message ?? e}`));

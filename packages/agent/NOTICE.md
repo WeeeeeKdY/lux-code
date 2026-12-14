@@ -1,6 +1,6 @@
 # NOTICE — 第三方代码与改动声明
 
-本包（`lyu-code`）内含第三方代码。这份文件把「用了谁的、改了什么」写清楚，
+本包（`lux-code`）内含第三方代码。这份文件把「用了谁的、改了什么」写清楚，
 不是可选项：MIT 要求随分发保留版权声明，而改动记录是为了让下游能判断信任边界。
 
 ## 1. 内含的上游代码
@@ -60,14 +60,14 @@ SOFTWARE.
 
 | 改动 | 上游原本的行为 | 现在 | 可否改回 |
 | --- | --- | --- | --- |
-| 发布源 | 向 `pi.dev/api/latest-version` 查最新版 | 向 npm 上的 `lyu-code` 查 | `LYU_LATEST_VERSION_URL` |
+| 发布源 | 向 `pi.dev/api/latest-version` 查最新版 | 向 npm 上的 `lux-code` 查 | `LUX_LATEST_VERSION_URL` |
 | 安装遥测 | 启动时向 `pi.dev/api/report-install` 报一条记录 | **已移除**，不再发出任何请求 | 不支持，这是有意移除 |
-| 更新日志链接 | 「有新版本」提示链到 `pi.dev/changelog` | 链到本仓 releases | `LYU_CHANGELOG_URL` |
-| 下载提示 | 装不上更新时指向上游 `pi` 的 releases | 指向本仓 releases | `LYU_DOWNLOAD_URL` |
+| 更新日志链接 | 「有新版本」提示链到 `pi.dev/changelog` | 链到本仓 releases | `LUX_CHANGELOG_URL` |
+| 下载提示 | 装不上更新时指向上游 `pi` 的 releases | 指向本仓 releases | `LUX_DOWNLOAD_URL` |
 | 安装脚本提示 | 提示里给的是 `curl -fsSL https://pi.dev/install.sh \| sh` | 指向本仓的安装说明 | 不支持 |
 
-改发布源的实际效果：`lyu update` 不会再 `npm i -g` 把上游 `pi` 装回来。
-`lyu-code` 与上游包名不同，因此上游那套「先卸旧包再装新包」的分支也不会被触发；
+改发布源的实际效果：`lux update` 不会再 `npm i -g` 把上游 `pi` 装回来。
+`lux-code` 与上游包名不同，因此上游那套「先卸旧包再装新包」的分支也不会被触发；
 当发布源里的版本不高于当前版本时，它打印的是 already up to date，不会降级。
 
 ## 3. 仍然是上游的服务（已知、未改）

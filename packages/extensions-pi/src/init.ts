@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * lyu-init —— 交互式初始化
+ * lux-init —— 交互式初始化
  *
  * 只做两件引擎需要人帮忙的事：
  *   1. 接一个模型端点：写 `<agent-dir>/models.json`（引擎唯一认的模型配置入口）
  *   2. 建 `AGENTS.md`（项目约定，引擎会读）
  *
- * 以前这里还写 `.lyu/config.yaml` 的 `custom_provider` 和 `.lyu/extensions/` 的软链，
+ * 以前这里还写 `.lux/config.yaml` 的 `custom_provider` 和 `.lux/extensions/` 的软链，
  * 新引擎两样都不认也不需要：模型只认 `models.json`，7 个扩展随包加载。
  * 那些输出留着只会骗人 —— 编辑了不生效的配置，比没配置更难查。
  *
@@ -16,7 +16,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as readline from "node:readline";
-import { lyuAgentDir } from "./agent-dir.ts";
+import { luxAgentDir } from "./agent-dir.ts";
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
@@ -122,13 +122,13 @@ function readModelsFile(file: string): ModelsFile {
 
 async function main() {
 	if (!process.stdin.isTTY) {
-		console.error("lyu-init 需要交互终端。非交互场景直接手写 models.json，字段见：");
+		console.error("lux-init 需要交互终端。非交互场景直接手写 models.json，字段见：");
 		console.error("  packages/agent/docs/models.md#configure-a-compatible-endpoint");
 		process.exit(1);
 	}
 
 	const cwd = process.cwd();
-	console.log("\n🚀 Lyu 初始化");
+	console.log("\n🚀 Lux 初始化");
 	console.log("━━━━━━━━━━━━━━━━━━━━━━");
 	console.log(`工作目录: ${cwd}`);
 
@@ -193,7 +193,7 @@ async function main() {
 		process.exit(1);
 	}
 
-	const modelsPath = path.join(lyuAgentDir(), "models.json");
+	const modelsPath = path.join(luxAgentDir(), "models.json");
 	const models = readModelsFile(modelsPath);
 	const existed = Object.hasOwn(models.providers ?? {}, providerName);
 	(models.providers as Record<string, unknown>)[providerName] = {
@@ -203,7 +203,7 @@ async function main() {
 		models: [{ id: modelName }],
 	};
 
-	fs.mkdirSync(lyuAgentDir(), { recursive: true });
+	fs.mkdirSync(luxAgentDir(), { recursive: true });
 	fs.writeFileSync(modelsPath, `${JSON.stringify(models, null, 2)}\n`);
 	console.log(
 		`${existed ? "✅ 已更新" : "✅ 已写入"} ${modelsPath}` +
@@ -219,7 +219,7 @@ async function main() {
 	} else {
 		fs.writeFileSync(
 			agentsPath,
-			`# AGENTS.md\n\n## 项目指引\n\n<!-- 在这里写你的项目约定，Lyu 每次会话都会读 -->\n<!-- 例如：语言、框架、测试命令、代码风格、不要碰的目录 -->\n`,
+			`# AGENTS.md\n\n## 项目指引\n\n<!-- 在这里写你的项目约定，Lux 每次会话都会读 -->\n<!-- 例如：语言、框架、测试命令、代码风格、不要碰的目录 -->\n`,
 		);
 		console.log("✅ 创建 AGENTS.md");
 	}
@@ -238,8 +238,8 @@ async function main() {
 	let step = 1;
 	if (apiKeyEnv) console.log(`  ${step++}. export ${apiKeyEnv}=<你的 key>`);
 	else console.log(`  ${step++}. 本地端点，不用设 key（要校验就自己 export 一个）`);
-	console.log(`  ${step++}. lyu --list-models     # 应该能看到 ${modelName}`);
-	console.log(`  ${step++}. lyu                 # 起来后 /model 选它`);
+	console.log(`  ${step++}. lux --list-models     # 应该能看到 ${modelName}`);
+	console.log(`  ${step++}. lux                 # 起来后 /model 选它`);
 
 	rl.close();
 }

@@ -66,7 +66,7 @@ export function piBinary(): string {
  * 默认带上 guard：子代理比主会话更该有门禁，它没人盯着。
  *
  * guard 的位置按「本文件在哪」推，而不是写死某个仓库路径 —— 这样扩展装在
- * `~/.pi/agent/extensions/` 还是 `~/.lyu/agent/extensions/` 都找得到。
+ * `~/.pi/agent/extensions/` 还是 `~/.lux/agent/extensions/` 都找得到。
  */
 export function defaultExtensions(): string[] {
 	if (process.env.PI_GUARD_MODE === "off") return [];

@@ -87,8 +87,8 @@ function defaultSpanId(): string {
 	return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const TRACE_HEADER = "x-lyu-trace-id";
-const SPAN_HEADER = "x-lyu-span-id";
+const TRACE_HEADER = "x-lux-trace-id";
+const SPAN_HEADER = "x-lux-span-id";
 
 /**
  * 记录用上下文。
