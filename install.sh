@@ -376,12 +376,24 @@ else
 			fi
 		fi
 
-		# 2) 否则走 gh release（lux-desktop 是私有仓，需要 gh 登录）
+		# 2) 否则走 GitHub Release，用 REST（**不要用 `gh release download`**：
+		#    gh 的 release 子命令走 GraphQL，而有些环境里 GraphQL 解析不到这个仓，
+		#    会报 "Could not resolve to a Repository"，而 REST 是正常的）。
 		if [ -z "$ZIP" ]; then
 			if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
 				info "从 GitHub Release 下载（$APP_REPO）"
-				if gh release download -R "$APP_REPO" -p "${APP_NAME}-*-${APP_ARCH}.zip" -D "$APP_TMP" --clobber >/dev/null 2>&1; then
-					ZIP="$(find "$APP_TMP" -maxdepth 1 -name "${APP_NAME}-*-${APP_ARCH}.zip" | head -1)"
+				ASSET_API="$(gh api "repos/$APP_REPO/releases/latest" \
+					--jq ".assets[] | select(.name | endswith(\"-${APP_ARCH}.zip\")) | .url" 2>/dev/null | head -1 || true)"
+				if [ -n "$ASSET_API" ]; then
+					TOKEN="$(gh auth token 2>/dev/null || true)"
+					if curl -fsSL \
+						-H "Authorization: Bearer $TOKEN" \
+						-H "Accept: application/octet-stream" \
+						"$ASSET_API" -o "$APP_TMP/app.zip" 2>/dev/null; then
+						ZIP="$APP_TMP/app.zip"
+					fi
+				else
+					warn "Release 里没有 ${APP_NAME}-*-${APP_ARCH}.zip（先去上传一个）"
 				fi
 			else
 				warn "私有仓下载需要 gh 登录（gh auth login），或用 LUX_APP_URL 直接给包地址"
