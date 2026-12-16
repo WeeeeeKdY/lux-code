@@ -13,6 +13,7 @@ import { captureFromMessages, distill, makeNote } from "../src/memory/capture.ts
 import { explainEmbedderError } from "../src/memory/embed.ts";
 import { MAX_BLOCK_CHARS, formatMemoryBlock, formatHitsForHuman, formatHitsForTool } from "../src/memory/format.ts";
 import { keywordSearch, lexicalOverlap, searchMemory, tokens } from "../src/memory/search.ts";
+import { bm25Scores, buildBm25Index, idf, tokenize } from "../src/memory/bm25.ts";
 import { appendRecord, contentHash, loadStore, projectKey } from "../src/memory/store.ts";
 import { findSuperseded } from "../src/memory/supersede.ts";import { clampText, oneLine, MAX_TEXT } from "../src/memory/types.ts";
 
@@ -142,7 +143,7 @@ function seedStore() {
 	const dir = tempDir();
 	const records = [
 		makeNote("pi 的 before_agent_start 可以返回 message 注入上下文", { cwd: "/Users/liuyuan/my-RTR", now: 100 }),
-		makeNote("lux 的 workflow 编辑器固定跑在 18789 端口", { cwd: "/Users/liuyuan/Lux-code", now: 200 }),
+		makeNote("lyu 的 workflow 编辑器固定跑在 18789 端口", { cwd: "/Users/liuyuan/Lyu-code", now: 200 }),
 		makeNote("onnxruntime-node 有 291MB，多平台二进制可以裁", { cwd: "/Users/liuyuan/my-RTR", now: 300 }),
 	].map((r) => r!);
 	const vectors = [vec(1, 0, 0, 0), vec(0, 1, 0, 0), vec(0.9, 0.3, 0, 0)];
@@ -176,10 +177,10 @@ check("minScore 过滤掉不相关", () => {
 check("同项目加权把本地经验顶上来", () => {
 	const { dir, store } = seedStore();
 	try {
-		// query 略偏 Lux 那条(0,1)：Lux=0.95，RTR 两条 0.30 / 0.56
+		// query 略偏 Lyu 那条(0,1)：Lyu=0.95，RTR 两条 0.30 / 0.56
 		const query = vec(0.3, 0.95, 0, 0);
 		const flat = searchMemory(store, query, { minScore: 0, projectBoost: 0, limit: 3 });
-		assert.equal(flat[0].record.project, "liuyuan/Lux-code");
+		assert.equal(flat[0].record.project, "liuyuan/Lyu-code");
 		const boosted = searchMemory(store, query, {
 			minScore: 0,
 			projectBoost: 0.5,
@@ -276,21 +277,21 @@ check("captureFromMessages 抽标题/正文/文件", () => {
 			role: "assistant",
 			content: [
 				{ type: "text", text: "改完了，问题在于反推槽位会把刚标记的自己算进去。" },
-				{ type: "toolCall", name: "edit", input: { path: "/Users/liuyuan/Lux-code/src/index.ts" } },
-				{ type: "toolCall", name: "read", input: { file_path: "/Users/liuyuan/Lux-code/src/run-history.ts" } },
+				{ type: "toolCall", name: "edit", input: { path: "/Users/liuyuan/Lyu-code/src/index.ts" } },
+				{ type: "toolCall", name: "read", input: { file_path: "/Users/liuyuan/Lyu-code/src/run-history.ts" } },
 			],
 		},
 	];
-	const record = captureFromMessages(messages, { cwd: "/Users/liuyuan/Lux-code", now: 5000 });
+	const record = captureFromMessages(messages, { cwd: "/Users/liuyuan/Lyu-code", now: 5000 });
 	assert.ok(record);
 	assert.equal(record.title, "帮我把 workflow 的并发改成显式计数器 第二行");
 	assert.match(record.text, /反推槽位/);
 	assert.deepEqual(record.files.sort(), [
-		"/Users/liuyuan/Lux-code/src/index.ts",
-		"/Users/liuyuan/Lux-code/src/run-history.ts",
+		"/Users/liuyuan/Lyu-code/src/index.ts",
+		"/Users/liuyuan/Lyu-code/src/run-history.ts",
 	]);
 	assert.equal(record.kind, "session");
-	assert.equal(record.project, projectKey("/Users/liuyuan/Lux-code"));
+	assert.equal(record.project, projectKey("/Users/liuyuan/Lyu-code"));
 });
 
 check("空会话不产生记忆", () => {
@@ -346,8 +347,8 @@ check("低价值会话不产生记忆（防污染检索）", () => {
 // ------------------------------------------------------- 词汇重叠门（关键）
 
 check("token 化：拉丁标识符 + 汉字 bigram，滤掉疑问词", () => {
-	const t = tokens("Lux 那个编辑器界面，端口号是多少？typebox 怎么 import");
-	assert.ok(t.has("lux"), "短标识符也要留");
+	const t = tokens("Lyu 那个编辑器界面，端口号是多少？typebox 怎么 import");
+	assert.ok(t.has("lyu"), "短标识符也要留");
 	assert.ok(t.has("端口"), "端口号 → 端口 bigram");
 	assert.ok(t.has("typebox"));
 	assert.ok(t.has("import"));
@@ -630,7 +631,7 @@ check("自动取代的门槛：同话题但两条不同事实，不该被取代"
 	const dir = tempDir();
 	try {
 		// 向量给成完全一致（余弦 1.0），只靠共享词那一关拦住 —— 这是实测出来的真风险
-		seed(dir, "记忆库存在 ~/.lux/agent/memory", { now: 1000 });
+		seed(dir, "记忆库存在 ~/.lyu/agent/memory", { now: 1000 });
 		const other = makeNote("记忆注入走 before_agent_start 钩子", {
 			cwd: "/tmp/proj",
 			now: 2000,
@@ -674,6 +675,108 @@ check("supersede op 行必须各占一行，不能和下一条记录粘在一起
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+
+// ---------------------------------------------------------------- BM25
+
+check("tokenize 保留重复（BM25 要 TF），tokens 只是去重", () => {
+	const list = tokenize("端口 端口 端口 lyu lyu");
+	assert.equal(list.filter((t) => t === "端口").length, 3);
+	assert.equal(list.filter((t) => t === "lyu").length, 2);
+	assert.equal(tokens("端口 端口 端口 lyu lyu").size, new Set(list).size);
+});
+
+check("BM25 IDF：稀有词权重高于到处都有的词", () => {
+	const index = buildBm25Index([
+		"端口 18789 workflow 编辑器",
+		"端口 端口 端口 别的东西",
+		"另一条记录也有端口",
+	]);
+	assert.ok(idf(index, "18789") > idf(index, "端口"), "只出现 1 次的词权重要更高");
+	assert.equal(idf(index, "从没见过的词"), 0, "库里没有的词 IDF 为 0");
+});
+
+check("BM25 排序：命中稀有词的那条排第一", () => {
+	const docs = [
+		"memory injection brief 档 400 字符",
+		"memory injection 档位说明 随便写写",
+		"trace recorder 落盘 session jsonl",
+	];
+	const scores = bm25Scores(buildBm25Index(docs), tokenize("trace jsonl"));
+	assert.ok(scores[2] > scores[0] && scores[2] > scores[1], "只有第 3 条命中了 trace/jsonl");
+	assert.equal(scores[0], 0);
+	assert.equal(scores[1], 0);
+});
+
+check("BM25 TF 饱和：重复堆同一个词不会线性加分", () => {
+	const once = bm25Scores(buildBm25Index(["端口", "别的", "别的东西"]), tokenize("端口"));
+	const thrice = bm25Scores(buildBm25Index(["端口 端口 端口", "别的", "别的东西"]), tokenize("端口"));
+	assert.ok(thrice[0] > once[0], "出现 3 次确实更高");
+	// k1=1.2 的饱和上限：tf=3 大约是 tf=1 的 (3*2.2/(3+1.2))/(1*2.2/(1+1.2)) ≈ 1.38 倍，不是 3 倍
+	assert.ok(thrice[0] < once[0] * 3, "但不该线性翻 3 倍（TF 饱和）");
+});
+
+check("keywordSearch（无向量兜底）用 BM25：稀有词命中排前面", () => {
+	const dir = tempDir();
+	try {
+		// A 只提最泛的「端口」；B 同时提了稀有的 18789
+		const a = makeNote("端口 端口 端口 一堆废话", { cwd: "/tmp/p", now: 1 })!;
+		const b = makeNote("workflow 端口是 18789", { cwd: "/tmp/p", now: 2 })!;
+		const c = makeNote("完全不相关的东西", { cwd: "/tmp/p", now: 3 })!;
+		appendRecord(a, vec(1, 0, 0, 0), dir);
+		appendRecord(b, vec(0, 1, 0, 0), dir);
+		appendRecord(c, vec(0, 0, 1, 0), dir);
+
+		const hits = keywordSearch(loadStore(dir), "18789 端口", { limit: 3 });
+		assert.equal(hits[0].record.id, b.id, "命中稀有词 18789 的 B 应该排第一");
+		assert.equal(hits.length, 2, "C 一个词都没命中，不该出现");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+check("BM25 第二路召回：词法命中强、余弦没够上也能捞回来", () => {
+	const dir = tempDir();
+	try {
+		const rec = makeNote("trace 落盘在 session.jsonl，步骤索引用 trace.json", { cwd: "/tmp/p", now: 1 })!;
+		// 与 query 向量正交：余弦 0，纯向量方案一定够不上 minScore
+		appendRecord(rec, vec(0, 0, 1, 0), dir);
+		const store = loadStore(dir);
+		const query = vec(1, 0, 0, 0);
+
+		const withoutBm25 = searchMemory(store, query, {
+			minScore: 0.5,
+			queryText: "trace 落盘 session",
+			bm25Weight: 0,
+		});
+		assert.equal(withoutBm25.length, 0, "关掉 BM25 时，余弦 0 的记录进不来");
+
+		const withBm25 = searchMemory(store, query, {
+			minScore: 0.5,
+			queryText: "trace 落盘 session",
+		});
+		assert.equal(withBm25.length, 1, "开了 BM25 就该被词法命中捞回来");
+		assert.equal(withBm25[0].record.id, rec.id);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+
+check("疑问句式不该靠 bigram 白捡分（是多少 / 是什么 整段剥掉）", () => {
+	// 真实踩到的：查「18789 端口是多少」时，一条**不含 18789** 的记录靠「是多」「口是」
+	// 两个 bigram 拿到 bm25=9.64，几乎追平真命中那条的 9.67。
+	assert.equal(tokenize("端口是多少").includes("是多"), false, "「是多少」不该切成 是多 bigram");
+	assert.equal(tokenize("这个是什么").includes("个是"), false);
+
+	const index = buildBm25Index([
+		"18789 是 workflow 编辑器的端口",
+		"这个模型的上下文窗口是多少？",
+	]);
+	const scores = bm25Scores(index, tokenize("18789 端口是多少"));
+	assert.ok(scores[0] > scores[1], `含 18789 的那条必须赢：${scores[0].toFixed(2)} vs ${scores[1].toFixed(2)}`);
+	assert.equal(scores[1], 0, "问句那条一个词都不该命中");
 });
 
 if (failures > 0) {
