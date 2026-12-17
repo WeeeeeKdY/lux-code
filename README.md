@@ -1,5 +1,9 @@
 # Lux
 
+<p align="center">
+  <strong>中文</strong> | <a href="README.en.md">English</a>
+</p>
+
 > **自带引擎、支持标准协议接入、具备长期记忆与可视化工作流的 Coding Agent。**
 > 装完只有一个 `lux` 命令，配置独立在 `~/.lux/agent` 与 `.lux/`，不碰上游 `~/.pi`。
 
