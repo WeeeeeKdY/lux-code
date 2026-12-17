@@ -1,68 +1,80 @@
 # Lux
 
-> 自带引擎的 coding agent。装完只有 `lux` 一个命令，没有 `pi`。
+> **自带引擎、支持标准协议接入、具备长期记忆与可视化工作流的 Coding Agent。**
+> 装完只有一个 `lux` 命令，配置独立在 `~/.lux/agent` 与 `.lux/`，不碰上游 `~/.pi`。
 
-Lux 不是套在别人命令行外面的壳：引擎（pi 1.5.2 的官方 dist）随包发布，版本钉死在
-`packages/agent/package.json` 的 `vendor.piCLI` 里；扩展也是包的一部分，装完就都在。
-配置走 `~/.lux/agent` 和项目里的 `.lux/`，不碰 `~/.pi`。
+---
 
+## 核心特性
+
+- **独立 Vendored 引擎**：内置完整 `pi 1.10.0` 官方引擎与全套随包扩展，版本锁定、零外部全局依赖。
+- **统一协议适配层（`lux acp` + `lux serve`）**：
+  - 支持 **ACP（Agent Client Protocol）**（stdio JSON-RPC & HTTP/WebSocket `/acp`），可直接接入 Zed 及任意支持 ACP 的第三方 UI / IDE；
+  - 支持 **`lux serve`** 常驻服务模式（配合 `serve.json` 自动发现），支持 `session/list`、`load`、`resume`、`set_title`、`delete` 与异步信件。
+- **跨 Session 协作与并发安全**：内置 `list_sessions` / `read_session` / `ask_session` 跨会话联动工具，配合**会话级单写者锁**，杜绝多端并发写冲突。
+- **本地混合 RAG 长期记忆**：零外部数据库、零 Observer LLM 费用；基于 `records.jsonl + vectors.f32`、本地 ONNX 模型（`bge-small-zh-v1.5`）+ 纯 JS **BM25 + RRF** 双路混合检索，支持结论取代（`supersede`）与**冷热归档**，并以尾插 `message` 注入保护 KV Prefix Cache。
+- **可视化 Workflow 编排引擎**：支持模板化多节点流水线、**Agent 之间回边协商**（带 `globalMaxLoops` 死循环熔断）、并发限流排队、节点实时状态透出与轻量人工介入（HITL）。
+- **权限与安全沙箱**：内置审批桥（可穿透到 ACP / HTTP 客户端）、写作用域白名单与会话级授权 `allow_always`。
+- **工程可靠性加固**：支持流式 OpenUI 渲染（`render_ui`）、Session Trace 追踪，以及 **Token 兜底估算器**（防止第三方 Relay 返回 `0 usage` 导致自动压缩静默失效）。
+
+---
+
+## 整体架构
+
+```text
+                    ┌── TUI ───────────────▶ lux (交互终端)
+                    ├── stdio JSON-RPC ────▶ lux acp (Zed / ACP 客户端)
+                    └── HTTP / SSE / WS ───▶ lux serve (/acp + serve.json)
+                                   │
+                                   ▼
+                 ┌──────────────────────────────────┐
+                 │  Lux Engine (Vendored pi 1.10.0) │
+                 │  Agent Loop · 单写者锁 · Trace   │
+                 └─────────────────┬────────────────┘
+                                   │
+        ┌──────────────┬───────────┴──────────┬──────────────┐
+        ▼              ▼                      ▼              ▼
+  Memory 系统     Workflow 引擎          权限沙箱 & 审批   跨 Session 协作
+ (BM25+向量RRF    (支持回边+并发队列      (白名单 + 审批桥   (list/read/ask
+  +冷热归档)       +globalMaxLoops)       +allow_always)    _session)
 ```
-Lux = pi 1.5.2 引擎（vendored）+ 7 个随包扩展 + 1 个启动器
-```
 
-## 为什么不是薄壳
+---
 
-早先的版本只做一件事：`import { main } from "pi"`，然后 `main(argv)`。这样有三个问题，
-每一个都会让「这是另一个产品」这句话不成立：
+## 快速开始
 
-- 用户还得先装全局 `pi`，装哪个版本由用户决定 —— 我们说的「基于 1.5.2」是假的
-- 上游一改 API，壳就碎；上游一升级，行为就变
-- 我们的扩展要单独 `npm install`，还要手工链到 `.pi/extensions/`
-
-现在把 dist 直接 vendor 进包、把扩展做成包的依赖，这三件事一起消失。
-
-## 安装
-
-目前只能从源码装（npm 还没发，见文末「已知限制」）：
+### 1. 安装（源码安装）
 
 ```bash
 git clone https://github.com/WeeeeeKdY/lux-code.git
 cd lux-code/packages/agent
 
 npm install
-npm install -g .        # 或者 npm link，看你习惯
+npm install -g .        # 或 npm link
 ```
 
-验证装对了：
+验证安装：
 
 ```bash
-lux --version                       # 0.2.0
-ls "$(npm root -g)/lux-code/bin"    # 只有 lux.js lux-init.js extensions-package.js，没有 pi
+lux --version
 ```
 
-（不用去数全局 `bin/` 里有没有 `pi` —— 你自己可能还装着上游 pi，那是另一回事；
-关键是 lux 这个包自身不提供 `pi` 命令。）
+### 2. 配置模型
 
-## 第一次跑：先接一个模型
+最简单的方式是运行交互式向导（自动生成 `models.json` 与 `AGENTS.md`）：
 
 ```bash
-lux                     # 起 TUI
+lux-init
 ```
 
-TUI 里 `/login` 走 OAuth，或者用环境变量：
+或通过环境变量 / TUI 内 `/login` 登录：
 
 ```bash
 OPENAI_API_KEY=sk-... lux
 ANTHROPIC_API_KEY=... lux
 ```
 
-不想手写配置就跑向导（选个预设，它写 `models.json` + `AGENTS.md`）：
-
-```bash
-lux-init
-```
-
-要接 Ollama / vLLM / 任何 OpenAI 兼容端点，也可以直接写 `~/.lux/agent/models.json`：
+如需接入 Ollama / vLLM / 任意 OpenAI 或 Anthropic 兼容端点，直接编辑 `~/.lux/agent/models.json`（`apiKey` 支持 `$VAR` / `${VAR}` 插值与 `!command` 动态执行）：
 
 ```json
 {
@@ -78,210 +90,56 @@ lux-init
 }
 ```
 
-`apiKey` 支持 `$VAR` / `${VAR}` 插值、字面值、`!command`（请求时执行）。
+---
 
+## 常用命令
+
+### 终端交互与脚本模式
 ```bash
-lux --list-models        # 看当前能用的模型
-lux --model sonnet       # 指定模型（支持模糊匹配、provider/id、:thinking 后缀）
-```
-
-## 配置放在哪
-
-用户级（`~/.lux/agent`，可用 `LUX_CODING_AGENT_DIR` 改）：
-
-| 文件 | 作用 |
-|---|---|
-| `settings.json` | 偏好设置、资源路径、要加载的包（`lux` 启动时会把扩展包注册到这里） |
-| `models.json` | 兼容端点、模型、模型覆盖 |
-| `auth.json` | 登录凭据（`/login` 写的） |
-| `mcp.json` | 全局 MCP server |
-| `keybindings.json` | 键位 |
-| `AGENTS.md` | 跨项目生效的指令 |
-| `extensions/` `skills/` `prompts/` `themes/` | 用户级扩展、技能、提示模板、主题 |
-
-项目级（`.<工作目录>/.lux`，属于项目本地文件，要项目被信任后才加载 —— 首次会让你确认，或 `--approve`）：
-
-| 文件 | 作用 |
-|---|---|
-| `settings.json` | 项目级设置与资源路径 |
-| `mcp.json` | 项目 MCP server |
-| `SYSTEM.md` / `APPEND_SYSTEM.md` | 替换 / 追加 system prompt |
-| `extensions/` `skills/` `prompts/` `themes/` | 项目级资源 |
-
-项目根目录的 `AGENTS.md` / `CLAUDE.md` 也会被读（`--no-context-files` 关掉）。
-
-## 用起来
-
-```bash
-lux                          # 交互 TUI
-lux "看看这个项目的架构"       # 带 prompt 起 TUI
-lux -p "只回答 ok"            # headless，跑完就退（脚本里用这个）
+lux                          # 启动交互 TUI
+lux "看看这个项目的架构"       # 带初始 prompt 启动 TUI
+lux -p "只回答 ok"            # Headless 模式（跑完即退，适合脚本调用）
 lux -c                       # 继续当前目录最近的会话
-lux -r                       # 挑一个会话继续
-lux --mode json -p "..."     # 结构化输出
+lux -r                       # 选择历史会话继续
+lux --list-models            # 查看可用模型列表
+lux --model sonnet           # 指定模型（支持模糊匹配、provider/id、:thinking 后缀）
 ```
 
-常用入口都能 `--help`：`lux --help`、`lux auth --help`、`lux mcp --help`。
-
-## 自带什么
-
-### 工具
-
-引擎的 8 个内置工具：`bash` `read` `edit` `write` `grep` `find` `glob` `ls`。
-
-扩展再加 3 个：
-
-| 工具 | 干什么 |
-|---|---|
-| `todo` | 把计划显式写出来，每轮都能看到自己的进度（只活在本会话） |
-| `remember` | 显式记一条记忆，跨会话可检索 |
-| `spawn_subagent` | 把独立任务丢给另一个 lux 进程，只收结论，过程不占当前上下文（最多嵌 2 层） |
-
-### 扩展
-
-7 个扩展随包安装、启动自动加载，不用单独装。每个都能关：
-
-| 扩展 | 干什么 | 关掉的开关 |
-|---|---|---|
-| `guard` | 危险命令/敏感路径门禁 + 审计日志 | `PI_GUARD_MODE=off` |
-| `memory` | 会话结束落一条记忆 + 按需检索注入 | `PI_MEMORY_MODE=off` |
-| `stats` | 成本与用量：状态栏 + `/stats` + 当日合计 | 无（不影响正确性） |
-| `codegraph` | 搜索/编辑后自动补代码图谱上下文 | `PI_CODEGRAPH_DISABLED=1` |
-| `subagent` | `spawn_subagent` 工具 | 无专门开关（可用 `--exclude-tools spawn_subagent`） |
-| `todo` | `todo` 工具 | 无专门开关 |
-| `plannotator-auto` | 本轮长提案自动丢进 Plannotator 浏览器批注 | `PI_PLANNOTATOR_AUTO_DISABLED=1` |
-
-全局关掉所有扩展：`--no-extensions`（显式 `-e` 仍生效）。
-
-几条设计取舍值得知道，因为它们决定了你会不会觉得它烦：
-
-- **`guard` 默认 `ask`**：交互模式下弹确认，headless（`-p`、workflow 节点）直接拒绝。
-  想先观察不拦，用 `audit`（只记日志）；想全放行用 `off`。
-  **门禁自己出 bug 一律放行**（fail-open），要反过来设 `PI_GUARD_FAIL=closed`。
-  豁免写 `~/.lux/agent/guard.json` 的 `{ "allow": ["rule-id"] }`，审计落 `guard-audit.jsonl`。
-- **`memory` 不改 system prompt**，而是往对话尾部追加一条消息。system prompt 一变，
-  KV 缓存前缀全失效，每轮多花一次完整 prefill 的钱。检索用本地 embedding
-  （`Xenova/bge-small-zh-v1.5`，约 24M，首次下到 `~/.lux/agent/memory/models/`），
-  2000 条以内暴力余弦就够快，不引入向量库。
-  嵌入器坏了不会静默：`/memory` 里能看到原因，`PI_MEMORY_DEBUG=1` 还会在 stderr 说一声。
-- **`stats` 只提醒不熔断**。超 `PI_DAILY_BUDGET` 时提醒一次，不会把你正在干的事掐断。
-- **所有扩展的 hook 都 fail-open**：外部二进制不在、超时、返回畸形数据，结果都是「这轮少点料」，
-  不是「这轮失败」。
-
-### slash 命令
-
-引擎自带：`/login` `/model` `/settings` `/reload` `/compact` 等（`/help` 看全）。
-
-扩展加的：`/guard` `/memory` `/stats` `/subagent` `/codegraph` `/annotate-last` `/plannotator-auto`。
-
-## 环境变量
-
-| 变量 | 作用 |
-|---|---|
-| `LUX_CODING_AGENT_DIR` | 换掉 `~/.lux/agent` |
-| `PI_GUARD_MODE` | `off` / `audit` / `ask`(默认) / `strict` |
-| `PI_GUARD_FAIL` | `closed` = 门禁自身出错时也拦（默认放行） |
-| `PI_GUARD_AUDIT` | `0` = 不写审计日志 |
-| `PI_MEMORY_MODE` | `off` = 关记忆 |
-| `PI_MEMORY_OFFLINE` | `1` = 不下载模型（只用本地缓存） |
-| `PI_MEMORY_MODEL` / `PI_MEMORY_MODEL_DIR` | 换 embedding 模型 / 缓存目录 |
-| `PI_MEMORY_DEBUG` | `1` = 嵌入器出问题时打到 stderr |
-| `PI_DAILY_BUDGET` | 当日花费提醒阈值（美元） |
-| `PI_SUBAGENT_DEPTH` / `PI_SUBAGENT_BIN` | 子代理层数（自增，用户一般别碰）/ 换 lux 可执行文件 |
-| `PI_CODEGRAPH_DISABLED` / `PI_CODEGRAPH_CONFIG` | 关代码图谱 / 指定配置 |
-| `PI_GITNEXUS_BIN` / `PI_CBM_BIN` | 指定 `gitnexus` / codebase-memory 可执行文件 |
-| `PI_PLANNOTATOR_AUTO_DISABLED` / `PI_PLANNOTATOR_BIN` | 关自动批注 / 指定 plannotator 可执行文件 |
-
-`PI_*` 是历史命名（引擎和扩展一开始都叫 pi），为了不让已有的脚本和配置失效就留着了。
-
-## 架构
-
-```
-lux-code/
-├── packages/
-│   ├── agent/                  # 引擎包：lux-code
-│   │   ├── bin/lux.js          # 启动器：注册扩展包 → 交给 dist/bundle/cli.js
-│   │   ├── bin/lux-init.js     # lux-init：交互向导，写 models.json + AGENTS.md
-│   │   ├── dist/               # vendored 的 pi 1.5.2 dist（21M，随包发布）
-│   │   ├── scripts/vendor.mjs  # 拉 dist + 打品牌补丁
-│   │   └── docs/               # 引擎文档（随包发，README 里的链接都指这里）
-│   └── extensions-pi/          # 扩展包：@lux/extensions
-│       ├── extensions/*.ts     # 7 个扩展
-│       └── src/                # 它们的实现
-├── docs/lux-migration-handoff.md   # 移植进度与踩过的坑（改引擎前先看）
-└── package.json                # 只是一个入口壳：scripts 转发到 packages/agent
-```
-
-没有 workspace、也没有根 `node_modules`：两个包各自 `npm install`，互不干涉（原因见下方「为什么是两个包」）。
-根 `package.json` 只提供 `npm run lux` / `npm run init` / `npm run vendor` 三个转发脚本。
-
-### 为什么是两个包
-
-引擎运行时依赖 `@earendil-works/pi-agent-core`、`pi-ai`、`pi-tui`、`typebox`，而扩展侧被要求把这几个
-写成 `peerDependencies: "*"`（引擎的扩展加载器看到 `dependencies` 里有它们会警告：装出重复副本会绕过
-加载器、产生两份运行时模块）。一个 `package.json` 同时扮这两个角色必然冲突，所以拆开。
-
-拆开不会造成双实例：引擎在 `core/extensions/loader.ts` 里用 jiti alias 把那 4 个包和 `typebox`
-全部指向自己的实例，扩展包里就算有副本也轮不到加载。
-
-### 品牌只有一个来源
-
-`piConfig.name` 是 `"lux"`，命令名、终端标题、横幅、配置目录全从它派生。`bin` 里没有 `pi`，
-装完也不会有 `pi` 命令。横幅那行不是 `APP_NAME` 拼的（走的是 `pi-logo.ts` 的 `piWordmark()`，
-里面写死了 `P`+`i`），所以 `vendor.mjs` 用一个补丁表把它改成从 `APP_NAME` 派生：
-
-- `APP_NAME = "pi"` 时结果与上游逐字节一致，`"lux"` 时是 `Lux` —— **没有硬编品牌名**
-- 补丁命中 0 次就**中止**，不静默放过；打完对每个改过的文件跑 `node --check`
-- 每个补丁带 `only:` 限定目标文件（不限定的话，注 import 会命中 27 个文件，其中
-  `first-time-setup.js` 本来就 import 了 `APP_NAME`，直接变重复声明）
-
-## 开发
-
+### 协议适配与服务模式
 ```bash
-cd packages/agent
-npm install                 # 引擎包
-cd ../extensions-pi
-npm install                 # 扩展包（注意有 .npmrc，别改成别的装法，原因写在里面）
+lux acp                      # 以 ACP (stdio JSON-RPC) 模式运行，供 Zed 等客户端接入
+lux serve                    # 启动本地 HTTP / SSE / WebSocket (/acp) 常驻服务
 ```
 
-改了引擎补丁之后：
+---
 
-```bash
-cd packages/agent
-node scripts/vendor.mjs --force     # 重新拉 dist + 打补丁
-```
+## 配置目录结构
 
-值得手动确认的四件事（这些脚本代替不了）：
+### 用户级（`~/.lux/agent`，可通过 `LUX_CODING_AGENT_DIR` 覆盖）
 
-1. `lux --version` 是 `0.2.0`
-2. 临时 HOME 下只生成 `.lux`，`.pi` 一次都不出现
-3. TUI 里 `[Extensions]` 那 7 个都在，且**没有** `[Extension issues]` / `peerDependencies` 警告
-4. 横幅是 `Lux v0.2.0`（TUI 只在 stdin 是终端时才画，管道里抓不到，得用 pty）
+| 文件 / 目录 | 说明 |
+|---|---|
+| `settings.json` | 偏好设置、资源路径与随包扩展注册 |
+| `models.json` | 自定义 Provider、兼容端点与模型覆盖 |
+| `auth.json` | `/login` 生成的 OAuth 登录凭据 |
+| `mcp.json` | 全局 MCP Server 配置 |
+| `keybindings.json` | 终端快捷键自定义 |
+| `AGENTS.md` | 跨项目生效的全局指令 |
+| `memory/` | 本地长期记忆库（`records.jsonl`、`vectors.f32`、`archive.jsonl`） |
+| `serve.json` | `lux serve` 运行时写入的服务发现指针 |
+| `extensions/` `skills/` `prompts/` `themes/` | 用户级扩展、技能、提示模板与主题 |
 
-## 延伸阅读
+### 项目级（`<工作目录>/.lux`，首次加载需信任或加 `--approve`）
 
-引擎的完整文档随包发布在 `packages/agent/docs/`（链接指仓库里的相对路径）：
+| 文件 / 目录 | 说明 |
+|---|---|
+| `settings.json` / `mcp.json` | 项目级设置与 MCP Server |
+| `SYSTEM.md` / `APPEND_SYSTEM.md` | 替换或追加 System Prompt |
+| `extensions/` `skills/` `prompts/` `themes/` | 项目级自定义资源 |
 
-- [配置总览](packages/agent/docs/configuration.md) · [设置项](packages/agent/docs/settings.md) · [模型与兼容端点](packages/agent/docs/models.md)
-- [扩展怎么写的](packages/agent/docs/extensions.md) · [slash 命令](packages/agent/docs/slash-commands.md) · [技能](packages/agent/docs/skills.md)
-- [MCP](packages/agent/docs/mcp.md) · [会话](packages/agent/docs/sessions.md) · [压缩](packages/agent/docs/compaction.md)
-- [安全与项目信任](packages/agent/docs/security.md) · [环境变量](packages/agent/docs/environment-variables.md)
+> 项目根目录的 `AGENTS.md` / `CLAUDE.md` 也会自动加载（可用 `--no-context-files` 关闭）。
 
-改引擎补丁之前，先看 [`docs/lux-migration-handoff.md`](docs/lux-migration-handoff.md)：
-里面记了哪些地方不能动、哪些坑已经踩过（比如为什么 `grep 'Pi v'` 永远搜不到横幅）。
-
-## 已知限制
-
-诚实的清单，都是还没收尾的地方：
-
-- **npm 上还没发**。`packages/agent` 依赖 `@lux/extensions` 用的是 `file:../extensions-pi`
-  （本地可复现、可验证）。真要发，得先发扩展包、再把这里换成版本号，否则用户装上就解析不到。
-- **`lux update` 指向的是上游 pi 的发布源**，跟着它做会 `npm i -g @earendil-works/pi-coding-agent`，
-  把 `pi` 装回来。这个提示暂时请忽略，正在改成认自己的源。
-- **引擎里还有上游措辞**：`lux --help` 的 `update [source|self|pi]`、部分文案里的 "pi"。
-  只影响文字，不影响行为。
-- **`PI_ANNOTATE_DISABLE` 没人读**：`src/subagent/run.ts` 会往子进程塞它，但本仓没有任何地方消费；
-  真正关自动批注的是 `PI_PLANNOTATOR_AUTO_DISABLED`。
+---
 
 ## License
 
