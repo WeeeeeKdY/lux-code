@@ -421,6 +421,15 @@ else
 					rm -rf "$APP_DEST"
 					cp -R "$SRC_APP" "$APP_DEST"
 					xattr -dr com.apple.quarantine "$APP_DEST" 2>/dev/null || true
+					# 签名校验：没有 Developer ID 的包是 ad-hoc 签名，但**必须是完整签名** ——
+					# 只有链接器签名时 macOS 会报「已损坏」（不是「无法验证开发者」）。
+					# 老产物可能是坏的，这里就地补一个 ad-hoc 签名，省得让人猜。
+					if ! codesign --verify --deep --strict "$APP_DEST" >/dev/null 2>&1; then
+						warn "签名不完整（macOS 会报「已损坏」），就地补一个 ad-hoc 签名"
+						codesign --force --deep --sign - "$APP_DEST" >/dev/null 2>&1 &&
+							info "已重新 ad-hoc 签名" ||
+							warn "重签失败；手动执行：codesign --force --deep --sign - \"$APP_DEST\""
+					fi
 					APP_VER="$(defaults read "$APP_DEST/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
 					ok "${APP_NAME}${APP_VER:+ ${APP_VER}}（$APP_DEST）"
 				fi
