@@ -193,6 +193,8 @@ export function renderUi({ mode, data, token = "" }) {
   var cur = null;     // 当前选中的 trace id
   var detail = null;  // 当前详情
   var cmpMode = false, cmpA = '', cmpB = '', detA = null, detB = null;
+  var openSteps = {};   // "traceId:stepIndex" → true（重绘后要恢复，否则每 5 秒展开的步骤被收起）
+  var firstRender = true;
   var query = '';
 
   function $(t,c){ var e=document.createElement(t); if(c) e.className=c; return e; }
@@ -224,6 +226,11 @@ export function renderUi({ mode, data, token = "" }) {
     return api('/api/traces/' + encodeURIComponent(id));
   }
 
+  /** 列表是否真的变了 —— 没变就别重绘（重绘会丢展开状态和滚动位置）。 */
+  function listSig(arr){
+    return arr.map(function(t){ return t.id + '|' + (t.updatedAt || '') + '|' + (t.entries || 0) + '|' + (t.toolErrors || 0); }).join(',');
+  }
+
   function visible(){
     if (!query) return list;
     var q = query.toLowerCase();
@@ -233,7 +240,9 @@ export function renderUi({ mode, data, token = "" }) {
   }
 
   function sideList(){
-    var side = document.getElementById('list'); side.innerHTML = '';
+    var side = document.getElementById('list');
+    var keepScroll = side.scrollTop;
+    side.innerHTML = '';
     var rows = visible();
     document.getElementById('subCount').textContent = list.length + ' 条' + (query ? ' · 匹配 ' + rows.length : '');
     if (!rows.length) {
@@ -252,10 +261,12 @@ export function renderUi({ mode, data, token = "" }) {
       b.onclick = function(){ cur = t.id; cmpMode = false; loadDetail(cur).then(function(d){ detail = d; render(); }, function(err){ detail = null; renderError(err); }); };
       side.appendChild(b);
     });
+    side.scrollTop = keepScroll;
   }
 
-  function stepCard(s){
+  function stepCard(s, key){
     var d = $('div', 'step ' + s.kind + (s.isError ? ' err' : ''));
+    if (key && openSteps[key]) d.classList.add('open');
     var bits = ['<span class="badge' + (s.isError ? ' err' : '') + '">' + esc(s.kind) + '</span>'];
     bits.push('<b>' + esc(s.tool || (s.kind === 'assistant' ? (s.stopReason === 'toolUse' ? 'tool call' : 'reply') : s.kind)) + '</b>');
     if (s.durationMs != null) bits.push('<span class="num">' + fmtMs(s.durationMs) + '</span>');
@@ -275,7 +286,10 @@ export function renderUi({ mode, data, token = "" }) {
     });
     if (!(s.parts||[]).length) { var pre = $('pre'); pre.textContent = '（没有内容）'; body.appendChild(pre); }
     d.appendChild(body);
-    d.onclick = function(){ d.classList.toggle('open'); };
+    d.onclick = function(){
+      d.classList.toggle('open');
+      if (key) { if (d.classList.contains('open')) openSteps[key] = true; else delete openSteps[key]; }
+    };
     return d;
   }
 
@@ -306,7 +320,7 @@ export function renderUi({ mode, data, token = "" }) {
 
     var h3 = $('h3'); h3.textContent = '时间线'; m.appendChild(h3);
     var tl = $('div','timeline');
-    t.steps.forEach(function(s){ tl.appendChild(stepCard(s)); });
+    t.steps.forEach(function(s){ tl.appendChild(stepCard(s, t.id + ':' + s.i)); });
     if (!t.steps.length) { var e2 = $('div','empty'); e2.textContent = '这条 trace 没有步骤。'; tl.appendChild(e2); }
     m.appendChild(tl);
   }
@@ -413,11 +427,15 @@ export function renderUi({ mode, data, token = "" }) {
   }
 
   function render(){
+    var root = document.getElementById('main');
+    var keepScroll = root.scrollTop;
     sideList();
-    var root = document.getElementById('main'); root.innerHTML = '';
+    root.innerHTML = '';
     root.appendChild(toolbar());
     var body = $('div'); root.appendChild(body);
     if (cmpMode) renderCompare(body); else renderDetail(body);
+    root.scrollTop = keepScroll;
+    document.documentElement.dataset.renders = String((Number(document.documentElement.dataset.renders) || 0) + 1);
   }
 
   // 搜索 + 键盘
@@ -433,16 +451,23 @@ export function renderUi({ mode, data, token = "" }) {
   });
 
   function refresh(){
+    var prevSig = listSig(list);
     loadList().then(function(arr){
+      var sig = listSig(arr);
       list = arr;
-      if (!cur && list.length) { cur = list[0].id; }
+      if (!cur && list.length) cur = list[0].id;
       var sel = list.filter(function(x){ return x.id === cur; })[0];
-      var stale = sel && (!detail || detail.__at !== sel.updatedAt || detail.__entries !== sel.entries);
-      if (cur && (stale || !detail)) {
-        loadDetail(cur).then(function(d){ detail = d; detail.__at = sel && sel.updatedAt; detail.__entries = sel && sel.entries; render(); }, function(err){ if (!list.length) renderError(err); else render(); });
-      } else {
-        render();
+      var stale = !detail || (sel && (detail.__at !== sel.updatedAt || detail.__entries !== sel.entries));
+      var must = firstRender || sig !== prevSig;
+      if (cur && (stale || must)) {
+        loadDetail(cur).then(function(d){
+          detail = d; detail.__at = sel && sel.updatedAt; detail.__entries = sel && sel.entries;
+          firstRender = false; render();
+        }, function(err){ if (!list.length) renderError(err); else { firstRender = false; render(); } });
+        return;
       }
+      // 什么都没变：不碰 DOM（展开状态、滚动位置都留着）
+      if (must) { firstRender = false; render(); }
     }).catch(function(err){ renderError(err); });
   }
 
