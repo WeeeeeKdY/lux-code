@@ -137,6 +137,12 @@ export function renderUi({ mode, data, token = "" }) {
   .row:not(.gap):hover{border-color:var(--stroke-strong)}
 
   .empty{color:var(--fg2); font-size:13px; padding:24px 0}
+  .tokenBox{max-width:460px; margin:48px auto 0}
+  .tokenBox .row2{display:flex; gap:8px; margin-top:14px}
+  .tokenBox input{flex:1; padding:9px 12px; border-radius:10px; border:1px solid var(--stroke); background:var(--bg-panel); color:var(--fg); font:inherit; font-size:13px; outline:0}
+  .tokenBox input:focus{border-color:var(--acc)}
+  .btn{border:1px solid var(--stroke); background:var(--bg-panel); color:var(--fg); font:inherit; font-size:13px; padding:9px 16px; border-radius:10px; cursor:pointer}
+  .btn.primary{background:var(--acc); border-color:transparent; color:#fff; font-weight:590}
   .err-line{color:var(--err); font-size:13px; padding:10px 0}
 
   @media (prefers-reduced-motion: no-preference){
@@ -372,9 +378,38 @@ export function renderUi({ mode, data, token = "" }) {
     return bar;
   }
 
-  function renderError(err){
+  function renderTokenForm(message){
     var m = document.getElementById('main'); m.innerHTML = '';
-    var e = $('div','err-line'); e.textContent = String((err && err.message) || err); m.appendChild(e);
+    var box = $('div','tokenBox');
+    var h = $('h2','headline'); h.textContent = '需要访问 token'; box.appendChild(h);
+    var p = $('div','meta'); p.textContent = message; box.appendChild(p);
+    var row = $('div','row2');
+    var input = $('input'); input.type = 'password'; input.placeholder = '粘贴 token（启动 trace-server 时终端里打印的那个）'; input.autocomplete = 'off';
+    var btn = $('button','btn primary'); btn.type = 'button'; btn.textContent = '进入';
+    function submit(){
+      var v = input.value.trim();
+      if (!v) { input.focus(); return; }
+      TOKEN = v; try { localStorage.setItem('luxTraceToken', v); } catch(e) {}
+      refresh();
+    }
+    btn.onclick = submit;
+    input.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') submit(); });
+    row.appendChild(input); row.appendChild(btn); box.appendChild(row);
+    var hint = $('div','meta'); hint.style.marginTop = '12px';
+    hint.textContent = '也可以直接在地址后面加 ?token=<token>，带一次就会记住（存 localStorage）。';
+    box.appendChild(hint);
+    m.appendChild(box);
+    setTimeout(function(){ try { input.focus(); } catch(e) {} }, 0);
+  }
+
+  function renderError(err){
+    var msg = String((err && err.message) || err);
+    if (msg.indexOf('401') >= 0) {
+      renderTokenForm('这个服务的数据要 token 才能看 —— 启动 trace-server 时终端里会打印一行 token。');
+      return;
+    }
+    var m = document.getElementById('main'); m.innerHTML = '';
+    var e = $('div','err-line'); e.textContent = msg; m.appendChild(e);
   }
 
   function render(){

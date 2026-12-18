@@ -174,12 +174,13 @@ const server = createServer((req, res) => {
 
 	if (path === "/favicon.ico") { res.writeHead(204); res.end(); return; }
 	if (path === "/api/health") return send(res, 200, JSON.stringify({ ok: true, roots: opts.roots, traces: listTraces().length }));
-	if (!authorized(url, req)) {
-		return send(res, 401, JSON.stringify({ error: "unauthorized: 需要 ?token= 或 Authorization: Bearer" }));
-	}
-
+	// 页面外壳不带数据：不过鉴权，页面自己会要 token（否则 401 是一段 JSON，浏览器里看着就是黑屏）
 	if (path === "/") {
 		return send(res, 200, renderUi({ mode: "dynamic", token: hasToken(url, req) ? opts.token : "" }), "text/html; charset=utf-8");
+	}
+
+	if (!authorized(url, req)) {
+		return send(res, 401, JSON.stringify({ error: "unauthorized: 需要 ?token= 或 Authorization: Bearer" }));
 	}
 
 	if (path === "/api/traces") {
