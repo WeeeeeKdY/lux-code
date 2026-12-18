@@ -29,6 +29,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadTrace } from "./trace-store.mjs";
+import { renderUi } from "./trace-ui.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -171,12 +172,15 @@ const server = createServer((req, res) => {
 	const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
 	const path = url.pathname;
 
+	if (path === "/favicon.ico") { res.writeHead(204); res.end(); return; }
 	if (path === "/api/health") return send(res, 200, JSON.stringify({ ok: true, roots: opts.roots, traces: listTraces().length }));
 	if (!authorized(url, req)) {
 		return send(res, 401, JSON.stringify({ error: "unauthorized: 需要 ?token= 或 Authorization: Bearer" }));
 	}
 
-	if (path === "/") return send(res, 200, PAGE, "text/html; charset=utf-8");
+	if (path === "/") {
+		return send(res, 200, renderUi({ mode: "dynamic", token: hasToken(url, req) ? opts.token : "" }), "text/html; charset=utf-8");
+	}
 
 	if (path === "/api/traces") {
 		const list = listTraces().map(({ file, ...rest }) => rest);
@@ -207,160 +211,6 @@ const server = createServer((req, res) => {
 	return send(res, 404, JSON.stringify({ error: "not found" }));
 });
 
-const PAGE = `<!doctype html>
-<html lang="zh"><meta charset="utf-8"><title>lux trace</title>
-<style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--fg:#e6e8ec;--dim:#8b93a1;--acc:#e8a33d;--ok:#4caf50;--err:#ef5350;--tool:#7e9cff}
-*{box-sizing:border-box}body{margin:0;font:13px/1.5 -apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--fg)}
-#wrap{display:flex;height:100vh}
-#side{width:330px;overflow:auto;border-right:1px solid var(--line);padding:8px}
-#main{flex:1;overflow:auto;padding:12px 16px}
-.t{padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
-.t:hover{background:var(--panel)}.t.on{background:var(--panel);border-color:var(--acc)}
-.t .l1{font-weight:600}.t .l2{color:var(--dim);font-size:12px}
-.cards{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
-.card b{display:block;font-size:15px}.card span{color:var(--dim);font-size:11px}
-.step{border-left:3px solid var(--line);margin:0 0 8px;padding:4px 10px;background:var(--panel);border-radius:0 6px 6px 0;cursor:pointer}
-.step.assistant{border-color:var(--tool)}.step.tool{border-color:var(--acc)}.step.result{border-color:var(--ok)}.step.result.err{border-color:var(--err)}
-.step .hd{display:flex;gap:10px;color:var(--dim);font-size:12px}
-.step .hd b{color:var(--fg)}
-pre{white-space:pre-wrap;word-break:break-word;background:#0b0d12;border:1px solid var(--line);border-radius:6px;padding:8px;max-height:340px;overflow:auto;margin:6px 0}
-.think{color:var(--dim);font-style:italic}
-.cmp{display:flex;gap:12px}.cmp>div{flex:1;min-width:0}
-.row{border-left:3px solid var(--line);padding:3px 8px;margin:3px 0;background:var(--panel);border-radius:0 4px 4px 0;font-size:12px;cursor:pointer}
-.row.diff{outline:1px solid var(--err);background:#2a1618}
-.row.empty{opacity:.35}
-select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:3px}
-h3{margin:14px 0 6px;font-size:13px;color:var(--dim);font-weight:600}
-button{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:3px 8px;cursor:pointer}
-</style>
-<div id="wrap"><div id="side"></div><div id="main"></div></div>
-<script>
-var qs = new URLSearchParams(location.search).get('token') || '';
-var TOKEN = qs || (function(){ try { return localStorage.getItem('luxTraceToken') || ''; } catch(e) { return ''; } })();
-if (qs) { try { localStorage.setItem('luxTraceToken', qs); } catch(e) {} }
-function api(p){ var sep = p.indexOf('?') >= 0 ? '&' : '?'; return fetch(p + (TOKEN ? sep + 'token=' + encodeURIComponent(TOKEN) : ''), { headers: TOKEN ? { authorization: 'Bearer ' + TOKEN } : {} }).then(function(r){ if(r.status === 401) throw new Error('401 需要 token：地址后面加 ?token=<启动时打印的 token>（带一次就会记住）'); if(!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }); }
-function $(t,c){ var e = document.createElement(t); if(c) e.className = c; return e; }
-function fmtMs(m){ return m == null ? '-' : (m >= 1000 ? (m/1000).toFixed(1) + 's' : m + 'ms'); }
-function short(p){ return (p||'').split('/').filter(Boolean).slice(-2).join('/'); }
-var list = [], cur = null, detail = null, cmpA = '', cmpB = '', detailA = null, detailB = null;
-
-function sideList(){
-  var s = document.getElementById('side'); s.innerHTML = '';
-  var h = $('div'); h.innerHTML = '<b>trace ' + list.length + '</b> <button onclick="refresh()">刷新</button>'; h.style.margin='4px 4px 8px';
-  s.appendChild(h);
-  list.forEach(function(t){
-    var d = $('div', 't' + (cur === t.id ? ' on' : ''));
-    d.innerHTML = '<div class="l1">' + (t.startedAt||'').slice(5,16).replace('T',' ') + ' · ' + (t.model||'?') + '</div><div class="l2">' + short(t.cwd) + ' · ' + (t.entries||0) + ' 条 · ' + (t.toolCalls||0) + ' 工具 · ' + fmtMs(t.wallMs) + (t.skipped ? ' · 太大' : '') + '</div>';
-    d.onclick = function(){ cur = t.id; loadDetail(); };
-    s.appendChild(d);
-  });
-}
-
-function stepCard(s){
-  var d = $('div', 'step ' + s.kind + (s.isError ? ' err' : ''));
-  var bits = ['<b>' + s.kind + (s.tool ? ' · ' + s.tool : '') + '</b>'];
-  if (s.durationMs != null) bits.push(fmtMs(s.durationMs));
-  if (s.chars != null) bits.push(s.chars + ' chars');
-  if (s.isError) bits.push('<b style="color:#ef5350">ERROR</b>');
-  if (s.stopReason) bits.push(s.stopReason);
-  d.innerHTML = '<div class="hd">' + bits.join(' · ') + '</div>';
-  var body = $('div'); body.style.display = 'none';
-  (s.parts||[]).forEach(function(p){
-    var e = $('pre', p.kind === 'thinking' ? 'think' : '');
-    e.textContent = p.kind === 'toolCall' ? (p.name + ' ' + (typeof p.args === 'string' ? p.args : JSON.stringify(p.args, null, 2))) : (p.text || '');
-    body.appendChild(e);
-  });
-  if (!(s.parts||[]).length) { var e = $('pre'); e.textContent = '(没有内容)'; body.appendChild(e); }
-  d.appendChild(body);
-  d.onclick = function(){ body.style.display = body.style.display === 'none' ? 'block' : 'none'; };
-  return d;
-}
-
-function pickBar(){
-  var pick = $('div'); pick.style.marginBottom = '8px';
-  var mk = function(tag, val, set){ var s = document.createElement('select'); s.innerHTML = '<option value="">— '</option>' + list.map(function(t){ return '<option value="' + t.id + '">' + t.id.slice(0,8) + ' ' + (t.model||'') + ' ' + (t.startedAt||'').slice(5,16) + '</option>'; }).join(''); s.value = val; s.onchange = function(){ set(s.value); }; pick.appendChild(document.createTextNode(' ' + tag + ' ')); pick.appendChild(s); return s; };
-  var a = mk('对比 A', cmpA, function(v){ cmpA = v; loadCompare(); });
-  var b = mk('对比 B', cmpB, function(v){ cmpB = v; loadCompare(); });
-  return pick;
-}
-
-function loadDetail(){
-  if (!cur) return;
-  api('/api/traces/' + encodeURIComponent(cur)).then(function(d){ detail = d; render(); }).catch(function(e){ detail = null; render(); });
-}
-function loadCompare(){
-  var want = [];
-  if (cmpA && !detailA) want.push(api('/api/traces/' + encodeURIComponent(cmpA)).then(function(d){ detailA = d; }));
-  if (cmpB && !detailB) want.push(api('/api/traces/' + encodeURIComponent(cmpB)).then(function(d){ detailB = d; }));
-  Promise.all(want).then(function(){ render(); }, function(){ render(); });
-}
-
-function renderDetail(){
-  var m = document.getElementById('main'); m.innerHTML = '';
-  m.appendChild(pickBar());
-  if (!detail) { var p = $('p'); p.textContent = cur ? '加载中…' : '左边选一条 trace。'; m.appendChild(p); return; }
-  var t = detail, cards = $('div', 'cards');
-  var add = function(k,v){ var c = $('div','card'); c.innerHTML = '<b>' + v + '</b><span>' + k + '</span>'; cards.appendChild(c); };
-  add('步数', t.steps.length); add('工具调用', t.toolCalls); add('报错', t.toolErrors);
-  add('总耗时', fmtMs(t.wallMs)); add('模型耗时', fmtMs(t.modelMs)); add('工具耗时', fmtMs(t.toolMs));
-  add('out token', (t.usage||{}).output || 0); add('cost', '$' + ((t.usage||{}).cost || 0).toFixed(4));
-  m.appendChild(cards);
-  var h = $('div'); h.textContent = t.id + '  ·  ' + t.cwd + '  ·  ' + (t.provider||'') + '/' + (t.model||''); h.style.color = '#8b93a1';
-  m.appendChild(h);
-  var h3 = $('h3'); h3.textContent = '时间线'; m.appendChild(h3);
-  t.steps.forEach(function(s){ m.appendChild(stepCard(s)); });
-}
-
-function renderCompare(){
-  var m = document.getElementById('main'); m.innerHTML = '';
-  m.appendChild(pickBar());
-  if (!detailA || !detailB) { var p = $('p'); p.textContent = '上面选 A 和 B 两条 trace 做对齐比较'; m.appendChild(p); return; }
-  var box = $('div', 'cmp');
-  function col(t, other){
-    var c = $('div');
-    var hd = $('div'); hd.innerHTML = '<b>' + t.id.slice(0,8) + '</b> · ' + t.model + ' · ' + t.steps.length + ' 步 · ' + fmtMs(t.wallMs); c.appendChild(hd);
-    var n = Math.max(t.steps.length, other.steps.length);
-    for (var i = 0; i < n; i++){
-      var s = t.steps[i], o = other.steps[i];
-      var diff = !s || !o || s.kind !== o.kind || (s.tool||'') !== (o.tool||'') || Boolean(s.isError) !== Boolean(o.isError);
-      var r = $('div', 'row' + (diff ? ' diff' : '') + (s ? '' : ' empty'));
-      r.textContent = s ? (i + ' ' + s.kind + (s.tool ? '·' + s.tool : '') + ' ' + fmtMs(s.durationMs) + (s.isError ? ' ERR' : '')) : '(无)';
-      if (s) (function(ss){ r.onclick = function(){ m.innerHTML = ''; m.appendChild(stepCard(ss)); }; })(s);
-      c.appendChild(r);
-    }
-    return c;
-  }
-  box.appendChild(col(detailA, detailB)); box.appendChild(col(detailB, detailA));
-  m.appendChild(box);
-}
-
-function render(){
-  sideList();
-  if (cmpA && cmpB && cmpA !== cmpB) renderCompare(); else renderDetail();
-}
-
-function refresh(){
-  api('/api/traces').then(function(d){
-    list = d.traces || [];
-    if (!cur && list.length) cur = list[0].id;
-    if (cur) {
-      var meta = list.filter(function(x){ return x.id === cur; })[0];
-      if (!detail || (meta && detail.updatedAtSecond !== meta.updatedAt)) { /* 细节：下面按 updatedAt 对比 */ }
-    }
-    var sel = list.filter(function(x){ return x.id === cur; })[0];
-    if (sel && (!detail || detail.__at !== sel.updatedAt || detail.__entries !== sel.entries)) {
-      api('/api/traces/' + encodeURIComponent(cur)).then(function(dd){ detail = dd; detail.__at = sel.updatedAt; detail.__entries = sel.entries; render(); }, function(){ render(); });
-    } else {
-      render();
-    }
-  }).catch(function(err){ var m = document.getElementById('main'); if (m && !list.length) { m.innerHTML = ''; var p = document.createElement('p'); p.textContent = String(err && err.message || err); m.appendChild(p); } });
-}
-
-refresh();
-setInterval(refresh, 5000);
-</script></html>`;
 
 server.listen(opts.port, opts.host, () => {
 	const addr = server.address();
