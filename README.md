@@ -117,6 +117,53 @@ lux serve                    # 启动本地 HTTP / SSE / WebSocket (/acp) 常驻
 
 ---
 
+## Trace 与评测
+
+每跑完一个会话都会留一条 **trace** 在 `<agentDir>/traces/<YYYY-MM-DD>/<sessionId>/`：
+
+| 文件 | 内容 |
+|---|---|
+| `session.jsonl` | 会话文件原样副本（含工具参数与输出） |
+| `trace.json` | manifest + 步骤索引：`usage`、`modelMs`/`toolMs`/`wallMs`、`byTool`、`steps[]`（`kind`/`at`/`durationMs`/`tool`/`isError`/`stopReason`/`chars`） |
+
+### 查看：本地 trace 服务（`tools/lux-eval/`，无依赖）
+
+```bash
+node tools/lux-eval/trace-server.mjs --port 4173 --token <token>
+```
+
+- 浏览器开 `http://127.0.0.1:4173/?token=<token>`（token 带一次会记进 localStorage，之后不用再贴）
+- 页面：左侧 trace 列表（5 秒轮询，新 trace 落盘即出现在列表里）+ 右侧时间线（assistant / tool / result，每步耗时与字符数，可展开）
+- 顶部「对比 A/B」：两条 trace 按步对齐，第一处分叉（kind/tool 不同或一侧报错）标红
+- 接口：`GET /api/traces`、`GET /api/traces/:id`、`POST /trace`（上传）、`GET /api/health`
+- 鉴权：直连 loopback 免 token；经反代 / `tailscale serve` 过来的请求要 `?token=` 或 `Authorization: Bearer`（`--allow-tailnet` 可认 Tailscale 身份）
+
+外网访问（私有，不用买域名）：
+
+```bash
+tailscale serve --bg 4173        # → https://<host>.<tailnet>.ts.net/?token=<token>
+```
+
+自动上传（可选）：
+
+```bash
+export LUX_TRACE_ENDPOINT=http://127.0.0.1:4173/trace
+export LUX_TRACE_TOKEN=<token>
+```
+
+会话里 `/trace upload` 可手动补发；不设 endpoint 就只落本地。
+
+### 静态报告与评测
+
+```bash
+node tools/lux-eval/trace-view.mjs --root ~/.lux/agent/traces --out trace-report.html
+node tools/lux-eval/run.mjs                              # 跑 cases/*.json（--model 对比模型）
+```
+
+细节见 `tools/lux-eval/README.md`。
+
+---
+
 ## 配置目录结构
 
 ### 用户级（`~/.lux/agent`，可通过 `LUX_CODING_AGENT_DIR` 覆盖）

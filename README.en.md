@@ -117,6 +117,52 @@ lux serve                        # Start local HTTP / SSE / WebSocket (/acp) ser
 
 ---
 
+## Trace & evaluation
+
+Every session leaves a **trace** under `<agentDir>/traces/<YYYY-MM-DD>/<sessionId>/`:
+`session.jsonl` (verbatim session copy) and `trace.json` (manifest + step index:
+`usage`, `modelMs`/`toolMs`/`wallMs`, `byTool`, `steps[]`).
+
+### Viewer: local trace server (`tools/lux-eval/`, no dependencies)
+
+```bash
+node tools/lux-eval/trace-server.mjs --port 4173 --token <token>
+```
+
+- Open `http://127.0.0.1:4173/?token=<token>` (the token is remembered in localStorage)
+- Left: trace list (polled every 5s — new traces appear as they land); right: timeline
+  (assistant / tool / result, per-step duration and chars, expandable)
+- Compare A/B: align two traces step by step, first divergence highlighted
+- API: `GET /api/traces`, `GET /api/traces/:id`, `POST /trace`, `GET /api/health`
+- Auth: direct loopback is allowed; proxied requests (reverse proxy / `tailscale serve`)
+  need `?token=` or `Authorization: Bearer` (`--allow-tailnet` trusts the Tailscale identity header)
+
+Remote access (private, no domain needed):
+
+```bash
+tailscale serve --bg 4173        # → https://<host>.<tailnet>.ts.net/?token=<token>
+```
+
+Auto-upload (optional):
+
+```bash
+export LUX_TRACE_ENDPOINT=http://127.0.0.1:4173/trace
+export LUX_TRACE_TOKEN=<token>
+```
+
+`/trace upload` in a session re-sends manually; without an endpoint traces stay local.
+
+### Static report & evaluation
+
+```bash
+node tools/lux-eval/trace-view.mjs --root ~/.lux/agent/traces --out trace-report.html
+node tools/lux-eval/run.mjs
+```
+
+See `tools/lux-eval/README.md`.
+
+---
+
 ## Configuration Layout
 
 ### User-Level (`~/.lux/agent`, override via `LUX_CODING_AGENT_DIR`)
