@@ -16,7 +16,7 @@
   - 支持 **ACP（Agent Client Protocol）**（stdio JSON-RPC & HTTP/WebSocket `/acp`），可直接接入 Zed 及任意支持 ACP 的第三方 UI / IDE；
   - 支持 **`lux serve`** 常驻服务模式（配合 `serve.json` 自动发现），支持 `session/list`、`load`、`resume`、`set_title`、`delete` 与异步信件。
 - **跨 Session 协作与并发安全**：内置 `list_sessions` / `read_session` / `ask_session` 跨会话联动工具，配合**会话级单写者锁**，杜绝多端并发写冲突。
-- **本地混合 RAG 长期记忆**：零外部数据库、零 Observer LLM 费用；基于 `records.jsonl + vectors.f32`、本地 ONNX 模型（`bge-small-zh-v1.5`）+ 纯 JS **BM25 + RRF** 双路混合检索，支持结论取代（`supersede`）与**冷热归档**，并以尾插 `message` 注入保护 KV Prefix Cache。
+- **本地混合 RAG 长期记忆**：零外部数据库、零 Observer LLM 费用；基于 `records.jsonl + vectors.f32`、本地 ONNX 模型（`bge-small-zh-v1.5`）+ 纯 JS **BM25 + RRF** 双路混合检索，支持结论取代（`supersede`）、**冷热归档 + 活跃集上限**（`maxActive` 兜底，默认 2000 条）与**读盘缓存**（按文件签名失效），并以尾插 `message` 注入保护 KV Prefix Cache。
 - **可视化 Workflow 编排引擎**：支持模板化多节点流水线、**Agent 之间回边协商**（带 `globalMaxLoops` 死循环熔断）、并发限流排队、节点实时状态透出与轻量人工介入（HITL）。
 - **权限与安全沙箱**：内置审批桥（可穿透到 ACP / HTTP 客户端）、写作用域白名单与会话级授权 `allow_always`。
 - **工程可靠性加固**：支持流式 OpenUI 渲染（`render_ui`）、Session Trace 追踪，以及 **Token 兜底估算器**（防止第三方 Relay 返回 `0 usage` 导致自动压缩静默失效）。
