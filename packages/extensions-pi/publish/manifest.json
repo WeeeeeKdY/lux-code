@@ -1,0 +1,95 @@
+{
+  "$comment": "每个扩展对应一个 npm 包。scope 是 npm 用户名（npm whoami = weeeeekdy），可用 --scope 覆盖。",
+  "scope": "@weeeeekdy",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "WeeeeeKdY",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WeeeeeKdY/lux-code.git",
+    "directory": "packages/extensions-pi"
+  },
+  "packages": [
+    {
+      "name": "pi-codegraph",
+      "entry": "extensions/codegraph.ts",
+      "description": "Automatic code-graph context for Pi: GitNexus augment and codebase-memory symbols on search, blast radius on edits, stale-index reminders.",
+      "keywords": ["codegraph", "gitnexus", "codebase-memory", "code-navigation"]
+    },
+    {
+      "name": "pi-guard",
+      "entry": "extensions/guard.ts",
+      "description": "Dangerous-command gate and audit log for Pi, with off / audit / ask / strict modes and fail-open defaults.",
+      "keywords": ["guard", "safety", "permissions", "audit"]
+    },
+    {
+      "name": "pi-magpie",
+      "entry": "extensions/magpie.ts",
+      "description": "Registers a local magpie gateway as a Pi provider, reading its live model list at startup instead of copying it into models.json.",
+      "keywords": ["magpie", "provider", "models", "gateway"]
+    },
+    {
+      "name": "pi-memory",
+      "entry": "extensions/memory.ts",
+      "description": "Long-term memory for Pi: embedding search over past sessions, plus explicit remember and recall tools.",
+      "keywords": ["memory", "embeddings", "recall", "search"],
+      "dependencies": { "@huggingface/transformers": "^3.7.1" },
+      "peerDependencies": { "typebox": "*" }
+    },
+    {
+      "name": "pi-plannotator-auto",
+      "entry": "extensions/plannotator-auto.ts",
+      "description": "Puts long turn proposals in front of the reader in Plannotator without a command, and returns the annotations as a user message.",
+      "keywords": ["plannotator", "review", "annotations", "plan"]
+    },
+    {
+      "name": "pi-render-ui",
+      "entry": "extensions/render-ui.ts",
+      "description": "render_ui tool: lets the model emit an OpenUI Lang program so dashboards, tables, forms and timelines render as interfaces instead of text.",
+      "keywords": ["openui", "ui", "render", "charts"],
+      "dependencies": { "@openuidev/lang-core": "^1.3.0" },
+      "peerDependencies": { "typebox": "*" },
+      "skills": ["skills/openui-lang"],
+      "assets": ["src/openui/library.json"]
+    },
+    {
+      "name": "pi-sessions",
+      "entry": "extensions/sessions.ts",
+      "description": "Session discovery and cross-session messaging for Pi: list, read, ask and send messages to other sessions.",
+      "keywords": ["sessions", "subagents", "messaging", "multi-session"],
+      "peerDependencies": { "typebox": "*" }
+    },
+    {
+      "name": "pi-skills-policy",
+      "entry": "extensions/skills-policy.ts",
+      "description": "Enable or disable skills per workspace or globally, from a local web panel or the /skills command, so disabled skills never reach the system prompt.",
+      "keywords": ["skills", "policy", "tokens", "prompt"]
+    },
+    {
+      "name": "pi-stats",
+      "entry": "extensions/stats.ts",
+      "description": "Cost and usage stats for Pi: per-turn tokens and spend on the status bar, /stats for the session and today, and a daily budget reminder.",
+      "keywords": ["stats", "cost", "usage", "tokens", "budget"]
+    },
+    {
+      "name": "pi-subagent",
+      "entry": "extensions/subagent.ts",
+      "description": "spawn_subagent tool: delegates a self-contained task to another Pi process and returns only the conclusion.",
+      "keywords": ["subagent", "delegation", "multi-agent"],
+      "peerDependencies": { "typebox": "*" }
+    },
+    {
+      "name": "pi-todo",
+      "entry": "extensions/todo.ts",
+      "description": "A todo tool so the agent writes its plan down and sees its progress at the start of every turn.",
+      "keywords": ["todo", "planning", "tasks"],
+      "peerDependencies": { "typebox": "*" }
+    },
+    {
+      "name": "pi-trace-recorder",
+      "entry": "extensions/trace-recorder.ts",
+      "description": "One trace per session: a verbatim copy of the session file plus a trace.json index for cost, timing and tool calls.",
+      "keywords": ["trace", "telemetry", "observability", "logging"]
+    }
+  ]
+}
