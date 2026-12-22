@@ -16,7 +16,7 @@
   - **ACP (Agent Client Protocol)** over stdio JSON-RPC and HTTP/WebSocket (`/acp`), enabling zero-plugin integration with Zed and any ACP-compatible UI or IDE.
   - **`lux serve`** daemon mode with automatic service discovery (`serve.json`), full session lifecycle (`session/list`, `load`, `resume`, `set_title`, `delete`), and async messaging.
 - **Cross-Session Collaboration & Concurrency Safety**: Built-in `list_sessions` / `read_session` / `ask_session` tools paired with a **session-level single-writer lock** to prevent concurrent write corruption.
-- **Local Hybrid-RAG Long-Term Memory**: Zero external databases and zero observer LLM cost. Stores distilled facts in `records.jsonl` + `vectors.f32`, combining local ONNX embeddings (`bge-small-zh-v1.5`) with pure-JS **BM25 + RRF** hybrid retrieval, conclusion superseding (`supersede`), **hot/cold archiving plus an active-set cap** (`maxActive`, default 2000), **read caching** invalidated by file signature, and KV-prefix-cache-friendly message injection.
+- **Local Hybrid-RAG Long-Term Memory**: Zero external databases and zero observer LLM cost. Stores distilled facts in `records.jsonl` + `vectors.f32`, combining local ONNX embeddings (default `bge-small-zh-v1.5`, **model / dtype / pooling are configurable** via `<agentDir>/memory.json` — switching models rebuilds vectors automatically) with pure-JS **BM25 + RRF** hybrid retrieval, conclusion superseding (`supersede`), **hot/cold archiving plus an active-set cap** (`maxActive`, default 2000), **read caching** invalidated by file signature, and KV-prefix-cache-friendly message injection.
 - **Visual Workflow Engine**: Reusable multi-node pipelines with **native agent-to-agent back-edges** (guarded by `globalMaxLoops`), concurrency queuing, live node status streaming, and lightweight human-in-the-loop (HITL) prompts.
 - **Permission & Safety Sandbox**: Approval bridge forwarded to ACP/HTTP clients, write-scope allowlists, and session-level `allow_always` grants.
 - **Production Hardening**: Streaming OpenUI rendering (`render_ui`), Session Trace recording, and a **fallback token estimator** that keeps auto-compaction working even when upstream relays return `0 usage`.
@@ -117,6 +117,49 @@ lux serve                        # Start local HTTP / SSE / WebSocket (/acp) ser
 
 ---
 
+## Bundled Extensions
+
+The engine only provides the agent loop and tool protocol; **all product capability lives in
+bundled extensions** (`packages/extensions-pi/`, installed with `lux`):
+
+| Extension | What it does | Commands / tools |
+|---|---|---|
+| `guard` | Deny-list gate, audit log, write scope, repeated-call detection | `/guard` |
+| `memory` | Long-term memory: vector + BM25 hybrid retrieval, injected across sessions | `/memory`, `remember`, `recall` |
+| `sessions` | Cross-session collaboration: list / read / message other sessions | `/sessions`, `list_sessions`, `read_session`, `ask_session`, `send_session_message` |
+| `subagent` | Outsource a self-contained task to another engine process | `/subagent`, `spawn_subagent` |
+| `skills-policy` | Toggle skills per workspace / globally (visual panel) | `/skills` |
+| `stats` | Cost & usage accounting with daily budget warning | `/stats` |
+| `todo` | Makes the agent write its plan down and see progress each turn | `todo` |
+| `trace-recorder` | One trace per session, optional upload | `/trace` |
+| `render-ui` | Treats UI as a first-class output (OpenUI Lang → rendered) | `render_ui` |
+| `plannotator-auto` | Pushes the turn's proposal to the annotation UI automatically | — |
+| `codegraph` | Feeds code-graph context automatically | — |
+| `magpie` | Registers models from a local magpie gateway | `magpie` |
+
+Per-extension commands, config files and environment variables (`guard.json` / `memory.json` /
+`skills.json` …) are documented in **[`packages/extensions-pi/README.md`](packages/extensions-pi/README.md)**.
+
+### Workflow engine (`packages/extensions/workflow/`)
+
+```bash
+/workflow                    # open the visual composer (default http://127.0.0.1:18789)
+```
+
+- Compose **Input / Agent / If / For / Output** nodes into a pipeline, with **back-edges**
+  (agents negotiating across turns, `globalMaxLoops` circuit breaker), concurrency queueing and
+  live per-node output
+- Each Agent node runs as its **own process** (`--print --no-session --no-extensions`, guarded by
+  `wf-agent-guard`), so results are reproducible
+- Node config: `model` / **`fallbackModels` (retry with the next model when the primary fails)** /
+  `systemPrompt` / `tools` (allowlist) / `disabledTools` (denylist) / `extensions` / `mcpConfig` /
+  `allowSubagent` + `subagentModel`
+- HITL: the `ask_user` tool posts a question back to the page (`/api/ask`) and continues once answered
+- Port: `LUX_WORKFLOW_PORT` (or `WORKFLOW_PORT`); service discovery in `<agentDir>/workflow-server.json`;
+  the model dropdown reads `/api/models` (live from your credentials)
+
+---
+
 ## Trace & evaluation
 
 Every session leaves a **trace** under `<agentDir>/traces/<YYYY-MM-DD>/<sessionId>/`:
@@ -175,7 +218,14 @@ See `tools/lux-eval/README.md`.
 | `mcp.json` | Global MCP server configuration |
 | `keybindings.json` | Custom terminal keybindings |
 | `AGENTS.md` | Global instructions applied across all projects |
-| `memory/` | Local long-term memory store (`records.jsonl`, `vectors.f32`, `archive.jsonl`) |
+| `memory/` | Local long-term memory store (`records.jsonl`, `vectors.f32`, `archive.jsonl`, `meta.json`) |
+| `memory.json` | **Embedding model config** (`embedModel` / `embedDtype` / `embedPooling`; `"off"` = keyword-only) |
+| `guard.json` | Guard config (`allow` exemptions, `allowWrite` write allowlist, `repeatLimit` repeat threshold) |
+| `skills.json` | Globally disabled skills (`disabled[]`, unioned with `<cwd>/.lux/skills.json`) |
+| `stats.json` | Cost & usage stats (per day; read by `/stats`) |
+| `traces/` | Session traces (`<date>/<sessionId>/{session.jsonl,trace.json}`) |
+| `guard-audit.jsonl` | Guard audit log |
+| `workflow-server.json` | Workflow service port/address pointer |
 | `serve.json` | Runtime service discovery pointer written by `lux serve` |
 | `extensions/` `skills/` `prompts/` `themes/` | User-level extensions, skills, prompt templates, and themes |
 
@@ -188,6 +238,66 @@ See `tools/lux-eval/README.md`.
 | `extensions/` `skills/` `prompts/` `themes/` | Project-local resources |
 
 > Root-level `AGENTS.md` and `CLAUDE.md` are also loaded automatically (disable with `--no-context-files`).
+
+---
+
+## Environment Variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LUX_CODING_AGENT_DIR` | `~/.lux/agent` | Config directory (`PI_CODING_AGENT_DIR` also accepted) |
+| `PI_GUARD_MODE` | `ask` | Guard mode: `off` / `audit` / `ask` / `strict` |
+| `PI_GUARD_FAIL` | allow | `closed` = block when the guard itself errors |
+| `PI_GUARD_WRITE_SCOPE` | `any` | `cwd` = writes only under the session cwd + `allowWrite` |
+| `PI_MEMORY_MODE` | — | `off` disables the whole memory extension (subagents set it) |
+| `PI_MEMORY_INJECT` | `brief` | Injection profile: `brief` / `full` / `off` |
+| `PI_MEMORY_MODEL` | `Xenova/bge-small-zh-v1.5` | Embedding model (overrides `memory.json`) |
+| `PI_MEMORY_MODEL_DTYPE` / `_POOLING` | `q8` / `cls` | ONNX dtype / pooling |
+| `PI_MEMORY_ARCHIVE` | on | `0` disables automatic hot/cold archiving |
+| `PI_MEMORY_OFFLINE` | — | `1` forbids downloading the model |
+| `LUX_TRACE_ENDPOINT` / `LUX_TRACE_TOKEN` | — | When set, traces are uploaded to the trace server |
+| `LUX_WORKFLOW_PORT` | `18789` | Workflow service port |
+| `PI_DAILY_BUDGET` | — | Warn once when today's spend (USD) exceeds it (warn only) |
+| `PI_SUBAGENT_DEPTH` | `2` | Max subagent nesting depth |
+| `LUX_SERVE_PORT` / `LUX_SERVE_HOST` | `8790` / `127.0.0.1` | `lux serve` listen address |
+
+(Extension-level variables: [`packages/extensions-pi/README.md`](packages/extensions-pi/README.md).
+Engine-level ones: `packages/agent/docs/environment-variables.md`.)
+
+---
+
+## Development & Tests
+
+```bash
+# Engine layer (vendored pi + acp / serve transports)
+cd packages/agent && npm test
+
+# Bundled extensions (unit tests; no engine, no model downloads)
+cd packages/extensions-pi && for f in tests/*.test.ts; do bun "$f"; done
+
+# Workflow engine (e2e with a fake agent; no real model needed)
+cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
+```
+
+- The engine in `packages/agent` is **vendored** (`scripts/vendor.mjs` regenerates `dist/` from the
+  upstream release via a patch table) — **do not edit `packages/agent/dist` directly**, it gets
+  overwritten; add a patch entry instead.
+- Run `npm run brand-check` after edits (catches missed brand renames).
+- Frontend and backend build separately: `extensions/workflow`'s `frontend/dist/index.html` is a
+  hand-written single file, while `src/` is compiled with `tsc -p tsconfig.json` into `dist/`.
+
+---
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [`docs/lux-acp-and-serve.md`](docs/lux-acp-and-serve.md) | ACP / `lux serve` transports, event schema and session state machine |
+| [`packages/extensions-pi/README.md`](packages/extensions-pi/README.md) | Commands, config and env vars for the 12 bundled extensions |
+| [`packages/agent/docs/`](packages/agent/docs/) | The engine itself (vendored pi) |
+| [`tools/lux-eval/README.md`](tools/lux-eval/README.md) | Trace server and evaluation tooling |
+| [`docs/lyu-product-overview.md`](docs/lyu-product-overview.md) | Product overview and design trade-offs |
+| [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md) | Migration handoff notes |
 
 ---
 
