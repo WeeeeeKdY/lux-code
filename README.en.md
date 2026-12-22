@@ -7,6 +7,23 @@
 > **A self-contained coding agent with a vendored engine, standard protocol adapters, hybrid local memory, and a visual workflow engine.**
 > Installs a single `lux` binary with isolated config in `~/.lux/agent` and `.lux/` — never touches upstream `~/.pi`.
 
+```
+Lux = vendored pi 1.10.0 engine + 12 bundled extensions + Workflow engine + ACP / serve transports
+```
+
+## Why not a thin shell
+
+The first version did one thing: `import { main } from "pi"`, then `main(argv)`. That breaks the
+claim of being a separate product in three ways:
+
+- You still had to install global `pi`, and which version you got was your problem — "based on 1.10.0" was a lie
+- One upstream API change and the shell breaks; one upstream upgrade and the behaviour changes
+- Our extensions needed a separate `npm install` and manual linking into `~/.pi/agent/extensions/`
+
+Now the dist is vendored into the package (`scripts/vendor.mjs` applies a patch table for branding
+and fixes), the extensions are a package dependency, and the transports (`lux acp` / `lux serve`)
+ship with it — all three problems are gone.
+
 ---
 
 ## Key Features
@@ -42,6 +59,55 @@
  (BM25+Vec RRF    (Back-edges + Queue    (Allowlist +     (list/read/ask
   + Archiving)     + globalMaxLoops)      Approval Bridge) _session)
 ```
+
+### Repository layout
+
+```
+lux-code/
+├── packages/
+│   ├── agent/                  # engine package: lux-code
+│   │   ├── bin/lux.js          # launcher: registers the extension package → hands over to dist/bundle/cli.js
+│   │   ├── bin/lux-acp.js      # ACP transport (stdio JSON-RPC, plus /acp)
+│   │   ├── bin/lux-serve.js    # HTTP / SSE daemon (+ ACP over HTTP/WS)
+│   │   ├── bin/lux-init.js     # lux-init: interactive setup (models.json + extension picker + AGENTS.md)
+│   │   ├── bin/runtime/        # SessionRuntime (single-writer queue + normalized event stream), lock, store
+│   │   ├── dist/               # vendored pi 1.10.0 dist (~22M, shipped with the package)
+│   │   ├── scripts/vendor.mjs  # fetch dist + apply the patch table (branding, fixes)
+│   │   └── docs/               # engine docs (shipped with the package)
+│   ├── extensions-pi/          # extension package: @lux/extensions (12 extensions + src + tests)
+│   └── extensions/
+│       ├── workflow/           # visual workflow engine (server + hand-written single-file frontend)
+│       └── wf-agent-guard/     # tool guard loaded inside workflow node subprocesses
+├── tools/lux-eval/             # trace viewer / diff + evaluation scripts (zero dependencies)
+├── docs/                       # transport and design documents
+├── install.sh
+└── package.json                # thin entry: scripts forward to packages/agent
+```
+
+No workspaces and no root `node_modules`: each package runs its own `npm install` (see below).
+The root `package.json` only forwards `npm run lux` / `init` / `vendor` / `setup`.
+
+### Why two packages
+
+The engine depends at runtime on `@earendil-works/pi-agent-core`, `pi-ai`, `pi-tui` and `typebox`,
+while extension packages are required to declare those as `peerDependencies: "*"` (the extension
+loader warns when they appear in `dependencies` — a duplicate copy bypasses the loader and yields
+two runtime module instances). One `package.json` cannot play both roles, so they are split.
+
+Splitting does not create two instances: the engine's extension loader aliases those four packages
+(and `typebox`) via jiti to its own copies, so any duplicate inside the extension package never
+gets loaded.
+
+### One source of brand truth
+
+`piConfig.name` is `"lux"`; command name, terminal title, banner and config directory all derive
+from it. There is no `pi` in `bin`, and installing `lux` never creates a `pi` command. The banner
+is not built from `APP_NAME` upstream (it hard-codes `P` + `i`), so `vendor.mjs` patches it to
+derive from `APP_NAME`:
+
+- with `APP_NAME = "pi"` the output is byte-identical to upstream, with `"lux"` it reads `Lux` — **no brand name is hard-coded**
+- a patch that matches 0 times **aborts** instead of silently passing; every touched file is `node --check`ed
+- each patch carries an `only:` file filter (without it, injecting an import hits dozens of files, and those that already import `APP_NAME` would become duplicate declarations)
 
 ---
 
@@ -297,7 +363,29 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 | [`packages/agent/docs/`](packages/agent/docs/) | The engine itself (vendored pi) |
 | [`tools/lux-eval/README.md`](tools/lux-eval/README.md) | Trace server and evaluation tooling |
 | [`docs/lyu-product-overview.md`](docs/lyu-product-overview.md) | Product overview and design trade-offs |
-| [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md) | Migration handoff notes |
+| [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md) | Migration handoff notes (read before patching the engine) |
+
+The engine's full documentation ships in `packages/agent/docs/`:
+
+- [Configuration](packages/agent/docs/configuration.md) · [Settings](packages/agent/docs/settings.md) · [Models & compatible endpoints](packages/agent/docs/models.md)
+- [Writing extensions](packages/agent/docs/extensions.md) · [Slash commands](packages/agent/docs/slash-commands.md) · [Skills](packages/agent/docs/skills.md)
+- [MCP](packages/agent/docs/mcp.md) · [Sessions](packages/agent/docs/sessions.md) · [Compaction](packages/agent/docs/compaction.md)
+- [Security & project trust](packages/agent/docs/security.md) · [Environment variables](packages/agent/docs/environment-variables.md) · [Containerization](packages/agent/docs/containerization.md)
+
+---
+
+## Known limitations
+
+An honest list of what is not finished yet:
+
+- **Not on npm yet.** `packages/agent` depends on `@lux/extensions` via `file:../extensions-pi`
+  (reproducible and verifiable locally). Publishing means releasing the extension package first
+  and switching this to a version range, otherwise installs will not resolve.
+- **Leftover upstream wording**: `lux --help` still prints `update [source|self|pi]`, and some
+  strings say "pi". Cosmetic only — behaviour is unaffected.
+- **`PI_ANNOTATE_DISABLE` is never read**: `src/subagent/run.ts` and `src/sessions/ask.ts` set it
+  for child processes, but nothing in this repo consumes it; the real switch for automatic
+  annotation is `PI_PLANNOTATOR_AUTO_DISABLED`.
 
 ---
 

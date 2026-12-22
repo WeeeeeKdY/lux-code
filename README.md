@@ -7,6 +7,22 @@
 > **自带引擎、支持标准协议接入、具备长期记忆与可视化工作流的 Coding Agent。**
 > 装完只有一个 `lux` 命令，配置独立在 `~/.lux/agent` 与 `.lux/`，不碰上游 `~/.pi`。
 
+```
+Lux = pi 1.10.0 引擎（vendored）+ 12 个随包扩展 + Workflow 编排 + ACP / serve 传输层
+```
+
+## 为什么不是薄壳
+
+早先的版本只做一件事：`import { main } from "pi"`，然后 `main(argv)`。这样有三个问题，
+每一个都会让「这是另一个产品」这句话不成立：
+
+- 用户还得先装全局 `pi`，装哪个版本由用户决定 —— 我们说的「基于 1.10.0」是假的
+- 上游一改 API，壳就碎；上游一升级，行为就变
+- 我们的扩展要单独 `npm install`，还要手工链到 `~/.pi/agent/extensions/`
+
+现在把 dist 直接 vendor 进包（`scripts/vendor.mjs` 按补丁表打品牌与修复补丁）、把扩展做成包的依赖、
+把传输层（`lux acp` / `lux serve`）写进包，这三件事一起消失。
+
 ---
 
 ## 核心特性
@@ -42,6 +58,53 @@
  (BM25+向量RRF    (支持回边+并发队列      (白名单 + 审批桥   (list/read/ask
   +冷热归档)       +globalMaxLoops)       +allow_always)    _session)
 ```
+
+### 目录结构
+
+```
+lux-code/
+├── packages/
+│   ├── agent/                  # 引擎包：lux-code
+│   │   ├── bin/lux.js          # 启动器：注册扩展包 → 交给 dist/bundle/cli.js
+│   │   ├── bin/lux-acp.js      # ACP 传输层（stdio JSON-RPC，以及 /acp）
+│   │   ├── bin/lux-serve.js    # HTTP / SSE 常驻服务（+ ACP over HTTP/WS）
+│   │   ├── bin/lux-init.js     # lux-init：交互向导（models.json + 选装扩展 + AGENTS.md）
+│   │   ├── bin/runtime/        # SessionRuntime（单写者队列 + 标准事件流）、会话锁与存储
+│   │   ├── dist/               # vendored 的 pi 1.10.0 dist（约 22M，随包发布）
+│   │   ├── scripts/vendor.mjs  # 拉 dist + 按补丁表打补丁（品牌、修复）
+│   │   └── docs/               # 引擎文档（随包发）
+│   ├── extensions-pi/          # 扩展包：@lux/extensions（12 个扩展 + src + tests）
+│   └── extensions/
+│       ├── workflow/           # 可视化 Workflow 编排（服务 + 手写单文件前端）
+│       └── wf-agent-guard/     # workflow 节点子进程里的工具守卫
+├── tools/lux-eval/             # trace 查看 / 对比 + 评测脚本（零依赖）
+├── docs/                       # 传输层与设计文档
+├── install.sh
+└── package.json                # 入口壳：scripts 转发到 packages/agent
+```
+
+没有 workspace、也没有根 `node_modules`：两个包各自 `npm install` 互不干涉（原因见下）。
+根 `package.json` 只转发 `npm run lux` / `init` / `vendor` / `setup`。
+
+### 为什么是两个包
+
+引擎运行时依赖 `@earendil-works/pi-agent-core`、`pi-ai`、`pi-tui`、`typebox`，而扩展侧被要求把这几个
+写成 `peerDependencies: "*"`（引擎的扩展加载器看到 `dependencies` 里有它们会警告：装出重复副本会绕过
+加载器、产生两份运行时模块）。一个 `package.json` 同时扮这两个角色必然冲突，所以拆开。
+
+拆开不会造成双实例：引擎在扩展加载器里用 jiti alias 把那 4 个包和 `typebox` 全部指向自己的实例，
+扩展包里就算有副本也轮不到加载。
+
+### 品牌只有一个来源
+
+`piConfig.name` 是 `"lux"`，命令名、终端标题、横幅、配置目录全从它派生。`bin` 里没有 `pi`，
+装完也不会有 `pi` 命令。横幅那行不是 `APP_NAME` 拼的（上游写死了 `P`+`i`），所以 `vendor.mjs`
+用补丁表把它改成从 `APP_NAME` 派生：
+
+- `APP_NAME = "pi"` 时结果与上游逐字节一致，`"lux"` 时是 `Lux` —— **没有硬编品牌名**
+- 补丁命中 0 次就**中止**，不静默放过；打完对每个改过的文件跑 `node --check`
+- 每个补丁带 `only:` 限定目标文件（不限定的话，注 import 会命中几十个文件，其中本来就
+  import 了 `APP_NAME` 的会直接变重复声明）
 
 ---
 
@@ -298,7 +361,30 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 | [`packages/agent/docs/`](packages/agent/docs/) | 引擎本身（vendored pi）的文档 |
 | [`tools/lux-eval/README.md`](tools/lux-eval/README.md) | trace 服务与评测工具 |
 | [`docs/lyu-product-overview.md`](docs/lyu-product-overview.md) | 产品总览与设计取舍 |
-| [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md) | 迁移交接说明 |
+| [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md) | 迁移交接说明（改引擎补丁前先看） |
+
+引擎的完整文档随包发布在 `packages/agent/docs/`：
+
+- [配置总览](packages/agent/docs/configuration.md) · [设置项](packages/agent/docs/settings.md) · [模型与兼容端点](packages/agent/docs/models.md)
+- [扩展怎么写的](packages/agent/docs/extensions.md) · [slash 命令](packages/agent/docs/slash-commands.md) · [技能](packages/agent/docs/skills.md)
+- [MCP](packages/agent/docs/mcp.md) · [会话](packages/agent/docs/sessions.md) · [压缩](packages/agent/docs/compaction.md)
+- [安全与项目信任](packages/agent/docs/security.md) · [环境变量](packages/agent/docs/environment-variables.md) · [容器化隔离](packages/agent/docs/containerization.md)
+
+改引擎补丁之前，先看 [`docs/lyu-migration-handoff.md`](docs/lyu-migration-handoff.md)：
+里面记了哪些地方不能动、哪些坑已经踩过。
+
+---
+
+## 已知限制
+
+诚实的清单，都是还没收尾的地方：
+
+- **npm 上还没发**。`packages/agent` 依赖 `@lux/extensions` 用的是 `file:../extensions-pi`
+  （本地可复现、可验证）。真要发，得先发扩展包、再把这里换成版本号，否则用户装上就解析不到。
+- **引擎里还有上游措辞**：`lux --help` 的 `update [source|self|pi]`、部分文案里的 "pi"。
+  只影响文字，不影响行为。
+- **`PI_ANNOTATE_DISABLE` 没人读**：`src/subagent/run.ts`、`src/sessions/ask.ts` 会往子进程塞它，
+  但本仓没有任何地方消费；真正关自动批注的是 `PI_PLANNOTATOR_AUTO_DISABLED`。
 
 ---
 
