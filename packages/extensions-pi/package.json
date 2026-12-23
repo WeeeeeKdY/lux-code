@@ -1,6 +1,6 @@
 {
   "name": "lux-extensions",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Lux 的扩展集合：作为「包」被引擎加载，依赖从本包解析",
   "type": "module",
   "pi": {
