@@ -1,7 +1,7 @@
 /**
  * `lux init` 的扩展选装：清单、解析输入、写进 settings.json。
  *
- * 为什么有它：`@lux/extensions` 里 12 个扩展原本是「随包全装」（`pi.extensions`
+ * 为什么有它：`lux-extensions` 里 12 个扩展原本是「随包全装」（`pi.extensions`
  * 声明全量，引擎全加载）。可有些东西对多数人只是负担，或者要外面的东西才成立：
  *   - magpie 要本机跑着 magpie 网关才有模型；
  *   - codegraph 要装了 codegraph 才有图可查；

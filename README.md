@@ -73,7 +73,7 @@ lux-code/
 │   │   ├── dist/               # vendored 的 pi 1.10.0 dist（约 22M，随包发布）
 │   │   ├── scripts/vendor.mjs  # 拉 dist + 按补丁表打补丁（品牌、修复）
 │   │   └── docs/               # 引擎文档（随包发）
-│   ├── extensions-pi/          # 扩展包：@lux/extensions（12 个扩展 + src + tests）
+│   ├── extensions-pi/          # 扩展包：lux-extensions（12 个扩展 + src + tests）
 │   └── extensions/
 │       ├── workflow/           # 可视化 Workflow 编排（服务 + 手写单文件前端）
 │       └── wf-agent-guard/     # workflow 节点子进程里的工具守卫
@@ -110,21 +110,37 @@ lux-code/
 
 ## 快速开始
 
-### 1. 安装（源码安装）
+### 1. 安装
+
+**一行装好**（引擎 + 扩展包，约 1 分钟）：
+
+```bash
+npm install -g lux-code
+```
+
+或者用安装脚本（连 MCP 工具 gitnexus / codebase-memory-mcp 和桌面端 Lux.app 一起装）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main/install.sh | bash
+# 也可以先下载看一遍：./install.sh --help（--skip-mcp / --skip-app / --from npm|git / --dry-run）
+```
+
+验证：
+
+```bash
+lux --version          # 0.2.0
+```
+
+从源码装（要改代码时）：
 
 ```bash
 git clone https://github.com/WeeeeeKdY/lux-code.git
-cd lux-code/packages/agent
-
-npm install
-npm install -g .        # 或 npm link
+cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
-验证安装：
-
-```bash
-lux --version
-```
+> 引擎包 `lux-code` 依赖扩展包 `lux-extensions`，**两者同版本发布**（0.2.0 配 0.2.0）。
+> `install.sh` 会自己比对「npm 上的版本」和「仓库里的版本」，仓库更新时优先从源码构建；
+> 想固定走哪条就 `--from npm` / `--from git`。
 
 ### 2. 配置模型
 
@@ -379,8 +395,9 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 
 诚实的清单，都是还没收尾的地方：
 
-- **npm 上还没发**。`packages/agent` 依赖 `@lux/extensions` 用的是 `file:../extensions-pi`
-  （本地可复现、可验证）。真要发，得先发扩展包、再把这里换成版本号，否则用户装上就解析不到。
+- **发布顺序是先扩展包、再引擎**：`packages/agent` 的 `package.json` 里扩展包写的是
+  `file:../extensions-pi`（源码树里这么做是故意的），发布用 `npm run publish:engine` 临时
+  换成版本号再发 —— 直接跑 `npm publish` 会把 `file:` 写进 tarball，别人装上解析不到。
 - **引擎里还有上游措辞**：`lux --help` 的 `update [source|self|pi]`、部分文案里的 "pi"。
   只影响文字，不影响行为。
 - **`PI_ANNOTATE_DISABLE` 没人读**：`src/subagent/run.ts`、`src/sessions/ask.ts` 会往子进程塞它，

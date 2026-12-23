@@ -74,7 +74,7 @@ lux-code/
 │   │   ├── dist/               # vendored pi 1.10.0 dist (~22M, shipped with the package)
 │   │   ├── scripts/vendor.mjs  # fetch dist + apply the patch table (branding, fixes)
 │   │   └── docs/               # engine docs (shipped with the package)
-│   ├── extensions-pi/          # extension package: @lux/extensions (12 extensions + src + tests)
+│   ├── extensions-pi/          # extension package: lux-extensions (12 extensions + src + tests)
 │   └── extensions/
 │       ├── workflow/           # visual workflow engine (server + hand-written single-file frontend)
 │       └── wf-agent-guard/     # tool guard loaded inside workflow node subprocesses
@@ -113,21 +113,38 @@ derive from `APP_NAME`:
 
 ## Quick Start
 
-### 1. Install from Source
+### 1. Install
+
+**One command** (engine + extension package, ~1 minute):
+
+```bash
+npm install -g lux-code
+```
+
+Or run the installer (also sets up the MCP tools gitnexus / codebase-memory-mcp and the
+desktop app Lux.app):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main/install.sh | bash
+# or read it first: ./install.sh --help (--skip-mcp / --skip-app / --from npm|git / --dry-run)
+```
+
+Verify:
+
+```bash
+lux --version          # 0.2.0
+```
+
+From source (when you want to hack on it):
 
 ```bash
 git clone https://github.com/WeeeeeKdY/lux-code.git
-cd lux-code/packages/agent
-
-npm install
-npm install -g .        # or npm link
+cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
-Verify installation:
-
-```bash
-lux --version
-```
+> `lux-code` depends on the `lux-extensions` package; **they are released together**
+> (0.2.0 pairs with 0.2.0). `install.sh` compares the npm version against the repo version and
+> builds from source when the repo is newer; force either path with `--from npm` / `--from git`.
 
 ### 2. Configure a Model
 
@@ -378,9 +395,10 @@ The engine's full documentation ships in `packages/agent/docs/`:
 
 An honest list of what is not finished yet:
 
-- **Not on npm yet.** `packages/agent` depends on `@lux/extensions` via `file:../extensions-pi`
-  (reproducible and verifiable locally). Publishing means releasing the extension package first
-  and switching this to a version range, otherwise installs will not resolve.
+- **Publish order matters**: `packages/agent` declares the extension package as
+  `file:../extensions-pi` (deliberate in the source tree). `npm run publish:engine` swaps it for a
+  version range temporarily — running `npm publish` directly would ship the `file:` spec and
+  installs would fail to resolve.
 - **Leftover upstream wording**: `lux --help` still prints `update [source|self|pi]`, and some
   strings say "pi". Cosmetic only — behaviour is unaffected.
 - **`PI_ANNOTATE_DISABLE` is never read**: `src/subagent/run.ts` and `src/sessions/ask.ts` set it

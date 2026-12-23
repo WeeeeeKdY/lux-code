@@ -4,7 +4,7 @@
 #
 # 装四样东西：
 #   1. 引擎        lux-code（内嵌 pi 1.5.2 的 dist，打补丁后以 lux 的身份运行）
-#   2. 扩展        @lux/extensions（记忆 / 守卫 / 统计 / todo / subagent / codegraph / plannotator）
+#   2. 扩展        lux-extensions（记忆 / 守卫 / 统计 / todo / subagent / codegraph / plannotator）
 #   3. gitnexus    MCP 代码图谱服务（第三方，abhigyanpatwari/gitnexus）
 #   4. codebase-memory-mcp  MCP 代码记忆（第三方）
 #
@@ -25,7 +25,7 @@ APP_PACKAGE="lux-code"
 APP_BIN="lux"
 APP_NAME="Lux"
 APP_REPO="WeeeeeKdY/lux-desktop"
-EXT_PACKAGE="@lux/extensions"
+EXT_PACKAGE="lux-extensions"
 REPO_URL="${LUX_REPO:-https://github.com/WeeeeeKdY/lux-code.git}"
 RAW_BASE="${LUX_RAW:-https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main}"
 NODE_MIN_MAJOR=22
@@ -253,7 +253,7 @@ if [ "$DRY_RUN" = 1 ]; then
 elif [ -f "$EXT_DIR/package.json" ]; then
 	ok "扩展包随引擎装好了：$EXT_DIR"
 elif [ -d "$SRC/packages/extensions-pi" ]; then
-	# tarball 里的 `@lux/extensions` 是 file: 依赖，装完会变成断掉的软链。
+	# tarball 里的 `lux-extensions` 是 file: 依赖，装完会变成断掉的软链。
 	# 这里用一份真实副本替掉它：引擎按目录加载，副本与软链行为一致，但不会被删源的tmp带走。
 	warn "扩展包是断链（file: 依赖没法随 tarball 走），用源码树补一份真实副本"
 	rm -f "$EXT_DIR"
