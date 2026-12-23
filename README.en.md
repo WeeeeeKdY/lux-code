@@ -37,6 +37,7 @@ ship with it — all three problems are gone.
 - **Visual Workflow Engine**: Reusable multi-node pipelines with **native agent-to-agent back-edges** (guarded by `globalMaxLoops`), concurrency queuing, live node status streaming, and lightweight human-in-the-loop (HITL) prompts.
 - **Permission & Safety Sandbox**: Approval bridge forwarded to ACP/HTTP clients, write-scope allowlists, and session-level `allow_always` grants.
 - **Production Hardening**: Streaming OpenUI rendering (`render_ui`), Session Trace recording, and a **fallback token estimator** that keeps auto-compaction working even when upstream relays return `0 usage`.
+- **TUI skin (`lux-tui`, installed with the package)**: four header styles — **a** unit mark (default), **b** light band, **c** lux meter, **d** compact one-liner `█▓▒░ lux` — plus a footer with branch + context bar, per-turn telemetry (tok/s, TTFT), and the `▍` tool-row marker. Switch with `/lux-tui`; five colour schemes included.
 
 ---
 

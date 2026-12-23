@@ -36,6 +36,7 @@ Lux = pi 1.10.0 引擎（vendored）+ 12 个随包扩展 + Workflow 编排 + ACP
 - **可视化 Workflow 编排引擎**：支持模板化多节点流水线、**Agent 之间回边协商**（带 `globalMaxLoops` 死循环熔断）、并发限流排队、节点实时状态透出与轻量人工介入（HITL）。
 - **权限与安全沙箱**：内置审批桥（可穿透到 ACP / HTTP 客户端）、写作用域白名单与会话级授权 `allow_always`。
 - **工程可靠性加固**：支持流式 OpenUI 渲染（`render_ui`）、Session Trace 追踪，以及 **Token 兜底估算器**（防止第三方 Relay 返回 `0 usage` 导致自动压缩静默失效）。
+- **TUI 皮肤（`lux-tui`，随包安装）**：页头四版式 —— **a 单位标**（默认）/ **b 光带** / **c 照度计** / **d 紧凑**（单行 `█▓▒░ lux`）—— 页脚状态条（分支、上下文用量条）、每轮 telemetry（tok/s · TTFT）、工具行 `▍` 标记；`/lux-tui` 面板随时切换，五套配色可选。
 
 ---
 
