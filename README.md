@@ -149,13 +149,11 @@ cd lux-code/packages/agent && npm install && npm install -g .
 
 ### 2. 配置模型
 
-最简单的方式是运行交互式向导：接一个模型端点写 `models.json`，**选装扩展**（记忆 / 守卫 / 统计 / skill 开关…）写进 `settings.json`，再建 `AGENTS.md`：
+最简单的方式是运行交互式向导：接一个模型端点写 `models.json`，再建 `AGENTS.md`：
 
 ```bash
 lux-init
 ```
-
-扩展默认只勾「装了就工作」的 7 个；magpie / codegraph / render-ui / plannotator-auto / trace-recorder 要另装东西才成立，默认不选。想改随时重跑 `lux-init`，或直接改 `~/.lux/agent/settings.json` 里那条 `packages`（`extensions` 数组就是加载清单）。
 
 或通过环境变量 / TUI 内 `/login` 登录：
 
