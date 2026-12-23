@@ -34,7 +34,7 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 | `render-ui` | 把「界面」当一等输出：OpenUI Lang → 前端渲染 | `render_ui` | — |
 | `plannotator-auto` | 把本轮方案自动推给批注 UI（不用人输命令） | — | `PI_PLANNOTATOR_*` |
 | `codegraph` | 自动喂代码图上下文（替代 Claude Code 的 hook 脚本） | — | `PI_CODEGRAPH_*` |
-| `magpie` | 把本机 magpie 网关上的模型注册给引擎（模型表是活的，手抄会过期） | `magpie` | `MAGPIE_API_KEY`、`MAGPIE_BASE_URL` |
+| `magpie` | 把本机 magpie 网关上的模型注册给引擎（模型表是活的，手抄会过期） | `/magpie [status\|url\|key\|models\|reload]` | `magpie.json`、`MAGPIE_API_KEY`、`MAGPIE_BASE_URL` |
 
 ---
 
@@ -169,7 +169,9 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 - **`render-ui`**：`render_ui` 工具把一段 OpenUI Lang 程序交给前端渲染（仪表盘、表格、表单草稿、时间线）。
 - **`plannotator-auto`**：本轮方案自动推向批注 UI；`PI_PLANNOTATOR_AUTO_DISABLED=1` 关。
 - **`codegraph`**：把代码图当上下文自动喂进去；`PI_CODEGRAPH_DISABLED=1` 关。
-- **`magpie`**：启动时拉一次 magpie 网关的模型表注册成 provider（`MAGPIE_API_KEY` / `MAGPIE_BASE_URL`）。
+- **`magpie`**：启动时拉一次 magpie 网关的模型表注册成 provider。配置在
+  `<agentDir>/magpie.json`（`baseUrl` / `apiKey` / `models` 白名单），或 `/magpie url|key|models|reload`
+  现场改（改完立刻重新注册）；环境变量 `MAGPIE_BASE_URL` / `MAGPIE_API_KEY` 优先于文件。
 
 ---
 

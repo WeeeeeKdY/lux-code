@@ -12,7 +12,19 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 
-import magpieExtension, { fetchMagpieModels, toModelConfig } from "../extensions/magpie.ts";
+import magpieExtension, { fetchMagpieModels, registerMagpieProvider, toModelConfig } from "../extensions/magpie.ts";
+import {
+	DEFAULT_BASE_URL,
+	filterMagpieModels,
+	loadMagpieConfig,
+	magpieConfigPath,
+	normalizeMagpieConfig,
+	writeMagpieConfig,
+} from "../src/magpie-config.ts";
+import { resetAgentDirCache } from "../src/agent-dir.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 let checks = 0;
 const ok = (label: string, condition: boolean) => {
@@ -167,6 +179,114 @@ try {
 } finally {
 	delete process.env.MAGPIE_BASE_URL;
 }
+
+// ---------------------------------------------------------------- 配置（magpie.json）
+
+await check("配置：默认值 / 环境变量优先 / 写坏的值退回默认", () => {
+	const d = normalizeMagpieConfig({}, {});
+	ok("baseUrl 默认本地网关", d.baseUrl === DEFAULT_BASE_URL);
+	ok("apiKey 有默认占位", d.apiKey.length > 0);
+	ok("models 默认空 = 全暴露", d.models.length === 0);
+
+	const fromFile = normalizeMagpieConfig({ baseUrl: "http://10.0.0.2:3425/v1", apiKey: "k", models: ["a", "b"] }, {});
+	ok("文件里的值生效", fromFile.baseUrl === "http://10.0.0.2:3425/v1" && fromFile.apiKey === "k");
+	ok("models 白名单读进来", fromFile.models.length === 2);
+
+	const envWins = normalizeMagpieConfig({ baseUrl: "http://file:1/v1" }, { MAGPIE_BASE_URL: "http://env:1/v1" });
+	ok("环境变量压过文件", envWins.baseUrl === "http://env:1/v1");
+
+	const junk = normalizeMagpieConfig({ baseUrl: "  ", apiKey: 42, models: "nope" }, {});
+	ok("空串/非字符串退回默认", junk.baseUrl === DEFAULT_BASE_URL && junk.apiKey.length > 0 && junk.models.length === 0);
+});
+
+await check("配置：写文件只改给出的字段，其余保留", () => {
+	const dir = mkdtempSync(join(tmpdir(), "magpie-cfg-"));
+	try {
+		writeMagpieConfig({ baseUrl: "http://x:1/v1", models: ["auto/*"] }, dir);
+		const after = writeMagpieConfig({ apiKey: "secret" }, dir);
+		ok("改了 apiKey", after.apiKey === "secret");
+		ok("baseUrl 保留", after.baseUrl === "http://x:1/v1");
+		ok("models 保留", after.models[0] === "auto/*");
+		ok("落在 <agentDir>/magpie.json", loadMagpieConfig(dir).apiKey === "secret" && magpieConfigPath(dir).endsWith("magpie.json"));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+await check("模型过滤：空名单全要；精确匹配；`前缀*` 按前缀", () => {
+	const models = [{ id: "auto/gpt-5" }, { id: "auto/claude-4" }, { id: "deepseek-v4" }];
+	ok("不设 = 全部", filterMagpieModels(models, []).length === 3);
+	ok("精确匹配", filterMagpieModels(models, ["deepseek-v4"]).map((m) => m.id).join() === "deepseek-v4");
+	ok("前缀匹配", filterMagpieModels(models, ["auto/*"]).length === 2);
+	ok("混着写", filterMagpieModels(models, ["auto/gpt-5", "deepseek-*"]).length === 2);
+	ok("没命中就是空", filterMagpieModels(models, ["nope"]).length === 0);
+});
+
+await check("/magpie 命令：status 说清网关状态；models/url 改完立刻生效", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "magpie-cmd-"));
+	const server = createServer((req, res) => {
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ data: [SAMPLE, { ...SAMPLE, id: "auto/other", display_name: "Other" }] }));
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	const port = typeof address === "object" && address ? address.port : 0;
+	const saved = process.env.LUX_CODING_AGENT_DIR;
+	process.env.LUX_CODING_AGENT_DIR = dir;
+	resetAgentDirCache();
+	try {
+		const lines: string[] = [];
+		const registered: any[] = [];
+		const commands = new Map<string, any>();
+		const pi = {
+			registerProvider: (name: string, config: unknown) => registered.push({ name, config }),
+			registerCommand: (name: string, def: any) => commands.set(name, def),
+		};
+		await magpieExtension(pi);
+		ok("注册了 /magpie 命令", commands.has("magpie"));
+		const handler = commands.get("magpie").handler;
+		const ctx = { ui: { notify: (text: string) => lines.push(text) } };
+
+		await handler("url http://127.0.0.1:" + port + "/v1", ctx);
+		ok("改 url 后立刻注册上", registered.length >= 2 && String(registered.at(-1).config.baseUrl).includes(String(port)));
+
+		await handler("models auto/other", ctx);
+		ok("models 白名单生效（只剩 1 个）", registered.at(-1).config.models.length === 1);
+		ok("models 白名单改了模型 id", registered.at(-1).config.models[0].id === "auto/other");
+
+		await handler("", ctx);
+		ok("status 报网关+过滤+数量", lines.some((l) => l.includes("magpie 网关") && l.includes("暴露 1 个")));
+		ok("status 指出配置文件在哪", lines.some((l) => l.includes("magpie.json")));
+
+		ok("写盘了", loadMagpieConfig(dir).models[0] === "auto/other");
+	} finally {
+		server.close();
+		if (saved === undefined) delete process.env.LUX_CODING_AGENT_DIR;
+		else process.env.LUX_CODING_AGENT_DIR = saved;
+		resetAgentDirCache();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+await check("registerMagpieProvider：过滤后没模型就不注册（不留空壳）", async () => {
+	const server = createServer((req, res) => {
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ data: [SAMPLE] }));
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const address = server.address();
+	const port = typeof address === "object" && address ? address.port : 0;
+	const registered: unknown[] = [];
+	const pi = { registerProvider: (name: string, config: unknown) => registered.push({ name, config }) };
+	const count = await registerMagpieProvider(pi, {
+		baseUrl: `http://127.0.0.1:${port}/v1`,
+		apiKey: "magpie",
+		models: ["does-not-exist"],
+	});
+	server.close();
+	ok("返回 0", count === 0);
+	ok("没注册 provider", registered.length === 0);
+});
 
 if (failures > 0) {
 	console.log(`\n❌ ${failures} 条没过`);

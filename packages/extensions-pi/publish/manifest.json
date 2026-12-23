@@ -24,8 +24,9 @@
     },
     {
       "name": "pi-magpie",
+      "version": "0.2.0",
       "entry": "extensions/magpie.ts",
-      "description": "Registers a local magpie gateway as a Pi provider, reading its live model list at startup instead of copying it into models.json.",
+      "description": "Registers a local magpie gateway as a Pi provider, reading its live model list at startup instead of copying it into models.json. Configurable via <agentDir>/magpie.json or the /magpie command.",
       "keywords": ["magpie", "provider", "models", "gateway"]
     },
     {

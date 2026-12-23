@@ -32,8 +32,15 @@ interface MagpieModel {
 	};
 }
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:3425/v1";
-const DEFAULT_API_KEY = "magpie";
+// 默认值/配置读写都在 src/magpie-config.ts 里（可单测）
+import {
+	DEFAULT_API_KEY,
+	DEFAULT_BASE_URL,
+	filterMagpieModels,
+	loadMagpieConfig,
+	magpieConfigPath,
+	writeMagpieConfig,
+} from "../src/magpie-config.ts";
 /** 本地网关；给 2s 就够，magpie 没开时不能把引擎启动拖住。 */
 const FETCH_TIMEOUT_MS = 2_000;
 
@@ -79,7 +86,7 @@ export async function fetchMagpieModels(
 	baseUrl: string,
 	apiKey: string,
 	timeoutMs = FETCH_TIMEOUT_MS,
-): Promise<ReturnType<typeof toModelConfig>[]> {
+): Promise<NonNullable<ReturnType<typeof toModelConfig>>[]> {
 	try {
 		const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
 			headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
@@ -94,17 +101,90 @@ export async function fetchMagpieModels(
 	}
 }
 
-export default async function magpieExtension(pi: any): Promise<void> {
-	const baseUrl = (process.env.MAGPIE_BASE_URL ?? DEFAULT_BASE_URL).trim();
-	const apiKey = (process.env.MAGPIE_API_KEY ?? DEFAULT_API_KEY).trim();
-	const models = await fetchMagpieModels(baseUrl, apiKey);
+/** 拉配置 → 拉模型 → （按白名单过滤后）注册 magpie provider。返回模型数，0 表示没注册。 */
+export async function registerMagpieProvider(pi: any, config = loadMagpieConfig()): Promise<number> {
+	const all = await fetchMagpieModels(config.baseUrl, config.apiKey);
+	const models = filterMagpieModels(all, config.models);
 	// magpie 没开（或它不认这个地址）：什么都不注册，别留个空壳 provider
-	if (models.length === 0) return;
+	if (models.length === 0) return 0;
 	pi.registerProvider("magpie", {
 		name: "magpie",
-		baseUrl,
+		baseUrl: config.baseUrl,
 		api: "openai-completions",
-		apiKey,
+		apiKey: config.apiKey,
 		models,
+	});
+	return models.length;
+}
+
+export default async function magpieExtension(pi: any): Promise<void> {
+	await registerMagpieProvider(pi);
+	pi.registerCommand?.("magpie", {
+		description: "magpie 网关：/magpie [status|url <url>|key <key>|models <a,b|all>|reload]",
+		async handler(args: string, ctx: any) {
+			const emit = (text: string): void => {
+				const ui = ctx?.ui;
+				if (typeof ui?.notify === "function") ui.notify(text);
+				else if (typeof ui?.print === "function") ui.print(text);
+				else console.log(text);
+			};
+			const words = String(args ?? "")
+				.trim()
+				.split(/\s+/)
+				.filter(Boolean);
+			const verb = (words[0] ?? "").toLowerCase();
+			const rest = words.slice(1).join(" ").trim();
+			const show = async (config = loadMagpieConfig()): Promise<void> => {
+				const all = await fetchMagpieModels(config.baseUrl, config.apiKey);
+				const kept = filterMagpieModels(all, config.models);
+				emit(
+					[
+						`magpie 网关：${config.baseUrl}`,
+						`apiKey：${config.apiKey === DEFAULT_API_KEY ? "（默认占位，本地网关不校验）" : "已设置"}`,
+						`模型过滤：${config.models.length > 0 ? config.models.join(", ") : "不设（全部暴露）"}`,
+						`网关状态：${
+							all.length === 0
+								? "连不上 / 没有模型（magpie 没开？）"
+								: `${all.length} 个模型，暴露 ${kept.length} 个`
+						}`,
+						`配置文件：${magpieConfigPath()}`,
+						"改：/magpie url <url> · /magpie key <key> · /magpie models auto/*,gpt-* · /magpie models all",
+					].join("\n"),
+				);
+			};
+
+			if (verb === "" || verb === "status") {
+				await show();
+				return;
+			}
+			if (verb === "reload") {
+				const config = loadMagpieConfig();
+				const count = await registerMagpieProvider(pi, config);
+				emit(count > 0 ? `已重新注册 magpie provider（${count} 个模型）。` : "没注册：网关连不上或过滤后没有模型。");
+				return;
+			}
+			if (verb === "url" || verb === "key" || verb === "models") {
+				if (!rest) {
+					emit(`用法：/magpie ${verb} <值>`);
+					return;
+				}
+				const patch =
+					verb === "url"
+						? { baseUrl: rest }
+						: verb === "key"
+							? { apiKey: rest }
+							: { models: rest.toLowerCase() === "all" ? [] : rest.split(/[,\s]+/).filter(Boolean) };
+				const config = writeMagpieConfig(patch);
+				const count = await registerMagpieProvider(pi, config);
+				emit(
+					count > 0
+						? `已保存并生效（${count} 个模型）。`
+						: `已保存，但没注册上（网关连不上或过滤后没有模型）—— 调 /magpie 看状态。`,
+				);
+				await show(config);
+				return;
+			}
+			emit(`没听懂：${words.join(" ")}。用法：/magpie [status|url <url>|key <key>|models <a,b|all>|reload]`);
+		},
 	});
 }
