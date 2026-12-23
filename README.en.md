@@ -121,12 +121,11 @@ derive from `APP_NAME`:
 npm install -g lux-code
 ```
 
-Or run the installer (also sets up the MCP tools gitnexus / codebase-memory-mcp and the
-desktop app Lux.app):
+Or run the installer (also sets up the MCP tools gitnexus / codebase-memory-mcp):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main/install.sh | bash
-# or read it first: ./install.sh --help (--skip-mcp / --skip-app / --from npm|git / --dry-run)
+# or read it first: ./install.sh --help (--skip-mcp / --from npm|git / --dry-run)
 ```
 
 Verify:

@@ -118,11 +118,11 @@ lux-code/
 npm install -g lux-code
 ```
 
-或者用安装脚本（连 MCP 工具 gitnexus / codebase-memory-mcp 和桌面端 Lux.app 一起装）：
+或者用安装脚本（连 MCP 工具 gitnexus / codebase-memory-mcp 一起装）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WeeeeeKdY/lux-code/main/install.sh | bash
-# 也可以先下载看一遍：./install.sh --help（--skip-mcp / --skip-app / --from npm|git / --dry-run）
+# 也可以先下载看一遍：./install.sh --help（--skip-mcp / --from npm|git / --dry-run）
 ```
 
 验证：
