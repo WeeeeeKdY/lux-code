@@ -19,15 +19,60 @@
  */
 // 必须在其它 import 之前：先确认 vendored 引擎在，否则后面会甩一串 ERR_MODULE_NOT_FOUND
 import "./ensure-dist.js";
-import { resolveExtensionsPackage } from "./extensions-package.js";
-import { ensureRegistered } from "./extension-registration.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createJiti } from "jiti";
+import { OPTIONAL_PACKAGES, resolveExtensionsPackage, resolvePackage } from "./extensions-package.js";
+import { agentDir, ensureRegistered } from "./extension-registration.js";
+
+/**
+ * 首次运行要不要开 lux-init 向导？
+ *
+ * 上游 pi 的首次启动向导是 `shouldRunFirstTimeSetup()` 里判的，而它的第一个条件是
+ * `!isOfficialDistribution(...)` —— 我们是 lux-code / lux，不算官方发行版，于是**永远**
+ * 走不到那个向导；`lux-init` 又只是个单独的命令，启动时不调它。结果新同事装完直接
+ * `lux` 就是「没有模型、扩展全量加载」，没人告诉他可以选。
+ *
+ * 所以这里补一个：全新安装（agent dir 里还没有 settings.json）+ 直接敲 `lux`（无参数）
+ * + 交互终端 → 先跑一遍向导（接模型 / 选装 12 个扩展 / 建 AGENTS.md），再进 TUI。
+ * 带参数（--version、-p、acp…）或管道里跑都不触发。
+ */
+async function maybeRunFirstRunSetup(extRoot) {
+	if (process.argv.length > 2) return;
+	if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+	if (existsSync(join(agentDir(), "settings.json"))) return;
+	const entry = join(extRoot, "src", "init.ts");
+	if (!existsSync(entry)) return;
+	console.log("看起来是第一次用 lux —— 先跑一遍初始化（接模型 / 选装扩展 / 建 AGENTS.md）\n");
+	try {
+		const jiti = createJiti(import.meta.url);
+		await jiti.import(entry);
+	} catch (error) {
+		// 向导本身出问题不该拦着启动：它已经把自己的错误打出来了
+		console.error(`[lux] 初始化向导出错（不影响启动）：${error instanceof Error ? error.message : String(error)}`);
+	}
+	console.log("");
+}
 
 const found = resolveExtensionsPackage();
 if ("error" in found) {
 	console.error(`[lux] 找不到扩展包 lux-extensions：${found.error.message}`);
 	console.error("[lux] 引擎照常启动，但记忆/守卫/统计这些扩展不会有。重新 npm install 一次能修好。");
 } else {
+	await maybeRunFirstRunSetup(found.root);
 	ensureRegistered(found.root);
+}
+
+// 可选的扩展包（TUI 皮肤 lux-tui）：装了就用，没装/没注册成功都无所谓 —— 不能因为
+// 皮肤缺席就把启动拦下来。
+for (const name of OPTIONAL_PACKAGES) {
+	const extra = resolvePackage(name);
+	if ("error" in extra) continue; // 没装这个包：安静跳过
+	try {
+		ensureRegistered(extra.root);
+	} catch {
+		/* 皮肤注册失败不影响主流程 */
+	}
 }
 
 await import("../dist/bundle/cli.js");

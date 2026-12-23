@@ -10,14 +10,25 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** @returns {{ root: string } | { error: Error }} */
-export function resolveExtensionsPackage() {
+/** 按包名解析包根（npm 装出来的目录形状）。@returns {{ root: string } | { error: Error }} */
+export function resolvePackage(name) {
 	try {
-		return { root: dirname(fileURLToPath(import.meta.resolve("lux-extensions/package.json"))) };
+		return { root: dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`))) };
 	} catch (error) {
 		return { error };
 	}
 }
+
+/**
+ * 必须有的扩展包：记忆 / 守卫 / 统计它们都在这里。
+ * @returns {{ root: string } | { error: Error }}
+ */
+export function resolveExtensionsPackage() {
+	return resolvePackage("lux-extensions");
+}
+
+/** 可选包：TUI 皮肤（lux-tui）。没装就没有皮肤，其余照常。 */
+export const OPTIONAL_PACKAGES = ["lux-tui"];
 
 export function extensionsEntry(root, ...segments) {
 	return join(root, ...segments);
