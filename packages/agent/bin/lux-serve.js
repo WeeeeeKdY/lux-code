@@ -37,6 +37,7 @@
  * serve。pid 还活着才算数（陈旧文件忽略）；退出时删掉，只删自己那份。
  */
 
+import "./ensure-dist.js";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -45,7 +46,9 @@ import { fileURLToPath } from "node:url";
 import { createNodeHttpHandler, createNodeWebSocketUpgradeHandler } from "@agentclientprotocol/sdk/experimental/node";
 import { AcpServer } from "@agentclientprotocol/sdk/experimental/server";
 import { WebSocketServer } from "ws";
-import { getAgentDir } from "../dist/config.js";
+// dist 用**动态** import：静态 import 会在链接阶段就解析，ensure-dist 那句提示来不及跑
+// （dist 缺失时就甩一串 ERR_MODULE_NOT_FOUND）。顶层 await 不影响后面用法。
+const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
 import { appendSessionInfo, deleteSession, findSession, listSessions } from "./runtime/session-store.js";
