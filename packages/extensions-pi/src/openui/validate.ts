@@ -13,11 +13,27 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createStreamingParser } from "@openuidev/lang-core";
+
+type CreateStreamingParser = typeof import("@openuidev/lang-core").createStreamingParser;
 
 const LIBRARY_SCHEMA = JSON.parse(
 	readFileSync(new URL("./library.json", import.meta.url), "utf8"),
-) as Parameters<typeof createStreamingParser>[0];
+) as Parameters<CreateStreamingParser>[0];
+
+/**
+ * `@openuidev/lang-core` 是**可选依赖**：内网 registry / 镜像缺这个包时，
+ * `npm i -g lux-code` 会整个 ETARGET 失败（实测踩过）。所以这里动态加载：
+ * 拿不到就跳过校验（render_ui 照样把 lang 交给前端渲染），只是不再预先拦错。
+ */
+let parserPromise: Promise<CreateStreamingParser | null> | null = null;
+async function loadParser(): Promise<CreateStreamingParser | null> {
+	if (!parserPromise) {
+		parserPromise = import("@openuidev/lang-core")
+			.then((mod) => (mod as { createStreamingParser?: CreateStreamingParser }).createStreamingParser ?? null)
+			.catch(() => null);
+	}
+	return parserPromise;
+}
 
 export interface OpenUiIssue {
 	code: string;
@@ -31,9 +47,11 @@ export interface OpenUiValidation {
 	/** 语句数（root 加上各层子节点） */
 	statementCount: number;
 	issues: OpenUiIssue[];
+	/** 非空 = 校验器不可用（缺 @openuidev/lang-core），这次没校验 */
+	skipped?: string;
 }
 
-export function validateOpenUi(lang: string): OpenUiValidation {
+export async function validateOpenUi(lang: string): Promise<OpenUiValidation> {
 	const text = lang.trim();
 	if (text.length === 0) {
 		return {
@@ -43,6 +61,16 @@ export function validateOpenUi(lang: string): OpenUiValidation {
 		};
 	}
 
+	const createStreamingParser = await loadParser();
+	if (!createStreamingParser) {
+		// 校验器缺席：放过，但说清楚没校验（别装作校验过了）
+		return {
+			ok: true,
+			statementCount: text.split("\n").filter((line) => line.trim() !== "").length,
+			issues: [],
+			skipped: "缺 @openuidev/lang-core，没做 lang 校验（界面照常渲染）",
+		};
+	}
 	const result = createStreamingParser(LIBRARY_SCHEMA, "root").set(text, true);
 	const meta = result.meta ?? {};
 	const issues: OpenUiIssue[] = [];

@@ -1,6 +1,6 @@
 {
   "name": "lux-code",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lux — 自带引擎与扩展的 coding agent（引擎随包发布，非薄壳）",
   "type": "module",
   "bin": {

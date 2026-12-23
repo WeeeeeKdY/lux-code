@@ -135,6 +135,7 @@ function buildPackage(pkg) {
 		pi,
 		files: ["extensions", "src", "skills", "README.md", "LICENSE"].filter((d) => existsSync(join(stage, d))),
 		...(pkg.dependencies ? { dependencies: pkg.dependencies } : {}),
+		...(pkg.optionalDependencies ? { optionalDependencies: pkg.optionalDependencies } : {}),
 		...(pkg.peerDependencies ? { peerDependencies: pkg.peerDependencies } : {}),
 		repository: manifest.repository,
 		homepage: `${manifest.repository.url.replace(/\.git$/, "").replace("git+", "")}/tree/main/${manifest.repository.directory}#readme`,

@@ -52,7 +52,7 @@ export default function renderUiExtension(pi: any) {
 		): Promise<{ content: { type: "text"; text: string }[]; details: RenderUiDetails; isError?: boolean }> {
 			const lang = String(params?.lang ?? "");
 			const title = typeof params?.title === "string" ? params.title : undefined;
-			const validation = validateOpenUi(lang);
+			const validation = await validateOpenUi(lang);
 
 			if (!validation.ok) {
 				const lines = validation.issues.map((issue) => `- [${issue.code}] ${issue.message}`);
@@ -78,7 +78,11 @@ export default function renderUiExtension(pi: any) {
 				content: [
 					{
 						type: "text",
-						text: `已渲染：${title ? `「${title}」` : rootType}（${validation.statementCount} 个节点）。用户已能看到这个界面，不需要再复述它的内容。`,
+						text:
+							`已渲染：${title ? `「${title}」` : rootType}（${validation.statementCount} 个节点）。` +
+							`用户已能看到这个界面，不需要再复述它的内容。` +
+							// 校验器缺失时说一句：这次没拦错，写错了节点会静默消失
+							(validation.skipped ? `\n注意：${validation.skipped}。` : ""),
 					},
 				],
 				details: {

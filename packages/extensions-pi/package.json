@@ -1,6 +1,6 @@
 {
   "name": "lux-extensions",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lux 的扩展集合：作为「包」被引擎加载，依赖从本包解析",
   "type": "module",
   "pi": {
@@ -34,7 +34,9 @@
     "typebox": "*"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.7.1",
+    "@huggingface/transformers": "^3.7.1"
+  },
+  "optionalDependencies": {
     "@openuidev/lang-core": "^1.3.0"
   },
   "engines": {
