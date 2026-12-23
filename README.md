@@ -138,6 +138,11 @@ git clone https://github.com/WeeeeeKdY/lux-code.git
 cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
+> `dist/`（vendored 的 pi 引擎，约 22M）**不入库**，是 `npm run vendor` 从上游发行版
+> 生成 + 打品牌补丁的；上面的 `npm install` 会通过 `prepare` 顺带跑一遍。
+> 如果你是 clone 完**直接** `npm install -g .`（软链装法不跑 prepare），会缺 dist ——
+> 那时跑一次 `npm run vendor` 就行（缺 dist 时命令行也会这么提示）。
+
 > 引擎包 `lux-code` 依赖扩展包 `lux-extensions`，**两者同版本发布**（0.2.0 配 0.2.0）。
 > `install.sh` 会自己比对「npm 上的版本」和「仓库里的版本」，仓库更新时优先从源码构建；
 > 想固定走哪条就 `--from npm` / `--from git`。

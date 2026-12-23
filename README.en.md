@@ -142,6 +142,11 @@ git clone https://github.com/WeeeeeKdY/lux-code.git
 cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
+> `dist/` (the vendored pi engine, ~22M) is **not checked in** — `npm run vendor` generates it
+> from the upstream release and applies the branding patches; the `npm install` above runs it via
+> `prepare`. If you skip that and go straight to `npm install -g .` (symlink install, no
+> `prepare`), dist will be missing — run `npm run vendor` once (the CLI says so too).
+
 > `lux-code` depends on the `lux-extensions` package; **they are released together**
 > (0.2.0 pairs with 0.2.0). `install.sh` compares the npm version against the repo version and
 > builds from source when the repo is newer; force either path with `--from npm` / `--from git`.
