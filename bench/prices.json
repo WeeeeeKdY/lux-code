@@ -1,0 +1,7 @@
+{
+  "_note": "每百万 token 的价格（美元）。null = 没有价，cost 一列就是 n/a（不要报假的 0）。填上四位就会按各家真实 token 数算钱，口径统一（claude 自报的 total_cost_usd 不用 —— 它按自己的价目表算，对 deepseek 是错的）。",
+  "models": {
+    "deepseek-v4.1-flash": { "input": null, "output": null, "cacheRead": null, "cacheWrite": null },
+    "deepseek-v4-pro": { "input": null, "output": null, "cacheRead": null, "cacheWrite": null }
+  }
+}
