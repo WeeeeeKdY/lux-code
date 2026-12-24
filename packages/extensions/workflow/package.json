@@ -1,6 +1,6 @@
 {
   "name": "lux-extension-workflow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Workflow extension for lux-code — visually compose multi-agent pipelines",
   "type": "module",
   "main": "src/index.ts",
