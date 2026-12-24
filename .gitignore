@@ -5,3 +5,7 @@ dist/
 *.map
 .gitnexus
 .claude/
+
+# bench 的产出（每次 run 一份仓库拷贝 + 日志），不入库
+bench/runs/
+__pycache__/
