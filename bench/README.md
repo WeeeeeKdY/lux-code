@@ -109,7 +109,7 @@ export MC_CODE_TOKEN=...        # 或放 ~/.local/share/mc-code/token
 # run.sh 会从你自己的 ~/mc-code-relay.py 的 SIGN_HEADERS_FALLBACK 里读出来，或者你直接
 # export ANTHROPIC_CUSTOM_HEADERS=$'X-Working-Dir: ...\nX-Client-Version: ...'。
 
-AGENTS=lux,pi,claude,opencode \
+AGENTS=lux,pi,pi-ext,claude,opencode \
 MODELS=deepseek-v4.1-flash,deepseek-v4-pro \
 TASKS=task-01-js-duration,task-02-py-ledger \
 REPEATS=1 TIMEOUT=600 \
@@ -133,12 +133,19 @@ runs/<task>/<agent>/<model>/<i>/
 
 `run.sh` 里每个 agent 的命令（都是非交互一条）：
 
-| agent | 命令 |
-|---|---|
-| lux | `lux -p "$PROMPT" --mode json --no-session --model mc-code/$MODEL` |
-| pi | `pi -p "$PROMPT" --mode json --no-session --model mc-code/$MODEL` |
+| agent | 命令 | 是什么 |
+|---|---|---|
+| lux | `lux -p "$PROMPT" --mode json --no-session --model mc-code/$MODEL` | 我们的产品：引擎补丁 + 12 扩展 + 运行时 |
+| pi | `pi -p "$PROMPT" --mode json --no-session --model mc-code/$MODEL` | 裸的上游引擎（1.10.0） |
+| pi-ext | 与 pi 同一条命令，但 HOME 里多一份 `settings.json` 把 `lux-extensions` 注册进 pi | 「谁都能装扩展」那一档：上游引擎 + 我们的扩展包 |
 | claude | `claude -p "$PROMPT" --model $MODEL --output-format json --dangerously-skip-permissions --max-turns 40`（`ANTHROPIC_BASE_URL` 指 relay） |
 | opencode | `opencode run "$PROMPT" -m mc-code/$MODEL --format json` |
+
+**三组对照回答什么**：`pi` → `pi-ext` 的差 = 扩展带来的；`pi-ext` → `lux` 的差 = 引擎补丁 +
+运行时层带来的（这两层是扩展拿不到的）。`pi-ext` 的 HOME 是 `bench/home-pi-ext/`，镜像里
+`lux-extensions@0.2.2` 单独 `npm i -g` 了一份（顶层全局包），`settings.json` 的 `packages`
+指向它。验证过它真的加载了：`pi-ext` 的 system prompt 从 2454 → 4680 字，多出 9 个工具
+（`remember` / `recall` / `render_ui` / `spawn_subagent` / `todo` / 会话三件套…）和 openui-lang skill。
 
 **agent 都以非 root 用户 `bench`（uid 1001）跑**：claude 明确拒绝在 root/sudo 下用
 `--dangerously-skip-permissions`。容器本身就是边界，给它普通用户最省事。
@@ -167,35 +174,45 @@ runs/<task>/<agent>/<model>/<i>/
 
 ---
 
-## 第一轮结果（2026-12-24，16 个组合）
+## 第一轮结果（2026-12-24，20 个组合）
 
-`deepseek-v4.1-flash` / `deepseek-v4-pro` × 2 任务 × 4 agent，**全过**：
+`deepseek-v4.1-flash` / `deepseek-v4-pro` × 2 任务 × 5 组，**全过**（`pi` / `pi-ext` 是同一台引擎，
+差别只在扩展装没装）：
 
-| task | model | agent | pass | in | out | cacheRead | wall | tools | turns |
-|---|---|---|---|---|---|---|---|---|---|
-| task-01-js-duration | pro | claude | ✅ | 16,039 | 2,128 | 48,896 | 37s | 0 | 5 |
-| task-01-js-duration | pro | lux | ✅ | 9,884 | 1,214 | 22,528 | 31s | 7 | 7 |
-| task-01-js-duration | pro | opencode | ✅ | 11,448 | 479 | 28,672 | 19s | 0 | 0 |
-| task-01-js-duration | pro | pi | ✅ | 11,753 | 1,514 | 20,480 | 41s | 11 | 10 |
-| task-01-js-duration | flash | claude | ✅ | 12,451 | 902 | 49,664 | 10s | 0 | 5 |
-| task-01-js-duration | flash | lux | ✅ | 12,676 | 928 | 11,008 | 16s | 6 | 5 |
-| task-01-js-duration | flash | opencode | ✅ | 26,285 | 1,147 | 23,040 | 31s | 0 | 0 |
-| task-01-js-duration | flash | pi | ✅ | 3,798 | 971 | 8,064 | 10s | 4 | 5 |
-| task-02-py-ledger | pro | claude | ✅ | 11,535 | 4,719 | 93,184 | 69s | 0 | 8 |
-| task-02-py-ledger | pro | lux | ✅ | 5,646 | 723 | 15,616 | 21s | 5 | 5 |
-| task-02-py-ledger | pro | opencode | ✅ | 10,374 | 1,282 | 71,936 | 34s | 0 | 0 |
-| task-02-py-ledger | pro | pi | ✅ | 10,850 | 1,367 | 8,960 | 28s | 7 | 7 |
-| task-02-py-ledger | flash | claude | ✅ | 13,719 | 1,612 | 50,871 | 44s | 0 | 6 |
-| task-02-py-ledger | flash | lux | ✅ | 5,766 | 1,288 | 18,176 | 13s | 4 | 5 |
-| task-02-py-ledger | flash | opencode | ✅ | 11,266 | 881 | 21,760 | 10s | 0 | 0 |
-| task-02-py-ledger | flash | pi | ✅ | 11,908 | 1,026 | 2,560 | 13s | 2 | 3 |
+| task | model | agent | pass | in | out | cacheRead | cost | wall | tools | turns |
+|---|---|---|---|---|---|---|---|---|---|---|
+| task-01-js-duration | deepseek-v4-pro | claude | ✅ | 16,039 | 2,128 | 48,896 | $0.1165 | 37s | 0 | 5 |
+| task-01-js-duration | deepseek-v4-pro | lux | ✅ | 9,884 | 1,214 | 22,528 | n/a | 31s | 7 | 7 |
+| task-01-js-duration | deepseek-v4-pro | opencode | ✅ | 11,448 | 479 | 28,672 | n/a | 19s | 0 | 0 |
+| task-01-js-duration | deepseek-v4-pro | pi | ✅ | 11,753 | 1,514 | 20,480 | n/a | 41s | 11 | 10 |
+| task-01-js-duration | deepseek-v4-pro | pi-ext | ✅ | 7,120 | 586 | 13,312 | n/a | 19s | 4 | 5 |
+| task-01-js-duration | deepseek-v4.1-flash | claude | ✅ | 12,451 | 902 | 49,664 | $0.0778 | 10s | 0 | 5 |
+| task-01-js-duration | deepseek-v4.1-flash | lux | ✅ | 19,781 | 1,049 | 6,912 | n/a | 15s | 7 | 6 |
+| task-01-js-duration | deepseek-v4.1-flash | opencode | ✅ | 26,285 | 1,147 | 23,040 | n/a | 31s | 0 | 0 |
+| task-01-js-duration | deepseek-v4.1-flash | pi | ✅ | 3,798 | 971 | 8,064 | n/a | 10s | 4 | 5 |
+| task-01-js-duration | deepseek-v4.1-flash | pi-ext | ✅ | 15,280 | 799 | 1,280 | n/a | 13s | 4 | 4 |
+| task-02-py-ledger | deepseek-v4-pro | claude | ✅ | 11,535 | 4,719 | 93,184 | $0.1592 | 69s | 0 | 8 |
+| task-02-py-ledger | deepseek-v4-pro | lux | ✅ | 5,646 | 723 | 15,616 | n/a | 21s | 5 | 5 |
+| task-02-py-ledger | deepseek-v4-pro | opencode | ✅ | 10,374 | 1,282 | 71,936 | n/a | 34s | 0 | 0 |
+| task-02-py-ledger | deepseek-v4-pro | pi | ✅ | 10,850 | 1,367 | 8,960 | n/a | 28s | 7 | 7 |
+| task-02-py-ledger | deepseek-v4-pro | pi-ext | ✅ | 6,045 | 879 | 15,872 | n/a | 22s | 5 | 5 |
+| task-02-py-ledger | deepseek-v4.1-flash | claude | ✅ | 13,719 | 1,612 | 50,871 | $0.0973 | 44s | 0 | 6 |
+| task-02-py-ledger | deepseek-v4.1-flash | lux | ✅ | 5,766 | 1,288 | 18,176 | n/a | 13s | 4 | 5 |
+| task-02-py-ledger | deepseek-v4.1-flash | opencode | ✅ | 11,266 | 881 | 21,760 | n/a | 10s | 0 | 0 |
+| task-02-py-ledger | deepseek-v4.1-flash | pi | ✅ | 11,908 | 1,026 | 2,560 | n/a | 13s | 2 | 3 |
+| task-02-py-ledger | deepseek-v4.1-flash | pi-ext | ✅ | 12,080 | 1,218 | 6,784 | n/a | 13s | 4 | 4 |
 
-**结论：这两个任务太容易，16/16 全过，区分不出差异。** 能看出来的只有量级 ——
-输入 token 差 3–7 倍、墙钟差 3 倍。要看出「谁更会写代码」，得：
+**结论没变：这两个任务太容易，20/20 全过，区分不出差异。** `pi` 和 `pi-ext` 也全过 ——
+说明这两个题的难度在「有没有工具」这一层之下，12 个扩展（记忆 / 门禁 / 子代理 / 会话协作）
+在这里完全用不上。能看出来的只有量级 —— 输入 token 差 3–7 倍、墙钟差 3 倍。
+
+要看出差别，得：
 
 1. **换更难的题**（多文件、要跑测试迭代、有歧义的需求，最好从真实 issue 里选）
-2. **`REPEATS=3`** 取中位数（现在单次跑抖动很大：同一个 agent 两次差 30%）
+2. **`REPEATS=3`** 取中位数（单次跑抖动很大：同一个 agent 两次能差 30%）
 3. 加一个「不给测试、只看隐藏判分」的变体，否则 agent 直接照测试写
+4. 要测出扩展的价值，题目得**跨会话 / 需要长期记忆 / 有危险操作** —— 那才是 `lux-extensions`
+   介入的地方
 
 ---
 

@@ -18,11 +18,14 @@ RUN set -eux; \
 
 # 版本钉死：同一个镜像 = 同一次对比里所有人的 node/git/CLI 版本都一样。
 # pi 钉 1.10.0，与 lux 内嵌的引擎同版本 —— 这样「引擎 vs 产品层」才可比。
+# lux-extensions 单独装一份（顶层全局包）：bench 有个「pi + lux-extensions」对照 ——
+# 用来回答「差异是扩展带来的，还是 lux 自己的运行时/补丁带来的」。
 RUN npm i -g \
       lux-code@0.2.4 \
       @earendil-works/pi-coding-agent@1.10.0 \
       @anthropic-ai/claude-code@2.1.358 \
       @openai/codex@0.180.0 \
-      opencode-ai@1.19.6
+      opencode-ai@1.19.6 \
+      lux-extensions@0.2.2
 
 WORKDIR /work

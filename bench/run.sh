@@ -16,7 +16,7 @@ set -euo pipefail
 
 BENCH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE="${IMAGE:-luxbench/agents:1}"
-AGENTS="${AGENTS:-lux,pi,claude,opencode}"
+AGENTS="${AGENTS:-lux,pi,pi-ext,claude,opencode}"
 MODELS="${MODELS:-deepseek-v4.1-flash,deepseek-v4-pro}"
 TASKS="${TASKS:-task-01-js-duration,task-02-py-ledger}"
 REPEATS="${REPEATS:-1}"
@@ -59,13 +59,21 @@ fi
 agent_cmd() {
 	case "$1" in
 	lux) printf '%s' 'timeout "$TIMEOUT" lux -p "$PROMPT" --mode json --no-session --model "mc-code/$MODEL"' ;;
-	pi) printf '%s' 'timeout "$TIMEOUT" pi -p "$PROMPT" --mode json --no-session --model "mc-code/$MODEL"' ;;
+	pi | pi-ext) printf '%s' 'timeout "$TIMEOUT" pi -p "$PROMPT" --mode json --no-session --model "mc-code/$MODEL"' ;;
 	claude) printf '%s' 'ANTHROPIC_BASE_URL=http://127.0.0.1:8791 ANTHROPIC_AUTH_TOKEN="$MC_CODE_TOKEN" ANTHROPIC_MODEL="$MODEL" timeout "$TIMEOUT" claude -p "$PROMPT" --model "$MODEL" --output-format json --dangerously-skip-permissions --max-turns 40' ;;
 	opencode) printf '%s' 'timeout "$TIMEOUT" opencode run "$PROMPT" -m "mc-code/$MODEL" --format json' ;;
 	*)
 		echo "未知 agent: $1（可选 lux, pi, claude, opencode）" >&2
 		exit 1
 		;;
+	esac
+}
+
+# 每个 agent 用哪份 HOME：pi-ext 那份多一个 settings.json（把 lux-extensions 注册进 pi）。
+agent_home() {
+	case "$1" in
+	pi-ext) printf '%s' "$BENCH/home-pi-ext" ;;
+	*) printf '%s' "$BENCH/home" ;;
 	esac
 }
 
@@ -100,7 +108,7 @@ for task in "${TASK_LIST[@]}"; do
 				rm -rf "$run"
 				mkdir -p "$run"
 				cp -a "$fixture/repo" "$run/repo"
-				cp -a "$BENCH/home" "$run/home"
+				cp -a "$(agent_home "$agent")" "$run/home"
 
 				echo "▶ $task / $agent / $model #$i"
 				start=$(now_ms)

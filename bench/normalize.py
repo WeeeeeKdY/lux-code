@@ -156,7 +156,8 @@ def extract(agent: str, log_path: str, err_path: str, wall_ms: int, test_rc: int
             with open(p, "r", encoding="utf-8", errors="replace") as f:
                 text += f.read()
 
-    if agent in ("lux", "pi"):
+    # pi-ext = pi + lux-extensions（bench 的第三组对照），事件流和 pi 一模一样
+    if agent in ("lux", "pi") or agent.startswith("pi-"):
         m = extract_lux_like(text)
     elif agent == "claude":
         m = extract_claude(text)
