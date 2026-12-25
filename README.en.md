@@ -369,22 +369,6 @@ The engine's full documentation ships in `packages/agent/docs/`:
 
 ---
 
-## TODO
-
-Not finished yet — what comes next:
-
-- **Publish order matters**: `packages/agent` declares the extension package as
-  `file:../extensions-pi` (deliberate in the source tree). `npm run publish:engine` swaps it for a
-  version range temporarily — running `npm publish` directly would ship the `file:` spec and
-  installs would fail to resolve.
-- **Leftover upstream wording**: `lux --help` still prints `update [source|self|pi]`, and some
-  strings say "pi". Cosmetic only — behaviour is unaffected.
-- **`PI_ANNOTATE_DISABLE` is never read**: `src/subagent/run.ts` and `src/sessions/ask.ts` set it
-  for child processes, but nothing in this repo consumes it; the real switch for automatic
-  annotation is `PI_PLANNOTATOR_AUTO_DISABLED`.
-
----
-
 ## License
 
 MIT

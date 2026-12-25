@@ -369,20 +369,6 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 
 ---
 
-## TODO
-
-还没收尾的地方，接下来要做的：
-
-- **发布顺序是先扩展包、再引擎**：`packages/agent` 的 `package.json` 里扩展包写的是
-  `file:../extensions-pi`（源码树里这么做是故意的），发布用 `npm run publish:engine` 临时
-  换成版本号再发 —— 直接跑 `npm publish` 会把 `file:` 写进 tarball，别人装上解析不到。
-- **引擎里还有上游措辞**：`lux --help` 的 `update [source|self|pi]`、部分文案里的 "pi"。
-  只影响文字，不影响行为。
-- **`PI_ANNOTATE_DISABLE` 没人读**：`src/subagent/run.ts`、`src/sessions/ask.ts` 会往子进程塞它，
-  但本仓没有任何地方消费；真正关自动批注的是 `PI_PLANNOTATOR_AUTO_DISABLED`。
-
----
-
 ## License
 
 MIT
