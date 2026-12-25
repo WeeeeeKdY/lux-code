@@ -29,3 +29,17 @@ RUN npm i -g \
       lux-extensions@0.2.2
 
 WORKDIR /work
+
+# SWE-bench 的题是 python 仓库：判分要 pip（装 repo 自己的依赖）+ pytest。
+# 放在最后，前面那层 npm 的缓存不用重跑。
+# pip 默认源（files.pythonhosted.org）在这台机器上下不动 → 走 aliyun 镜像。
+# 设成 ENV：运行时 `pip install -e .` 装 repo 自己的依赖也自动用它。
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
+    PIP_TRUSTED_HOST=mirrors.aliyun.com \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends python3-pip python3-venv; \
+    rm -rf /var/lib/apt/lists/*; \
+    python3 -m pip install -q --break-system-packages pytest

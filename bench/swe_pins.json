@@ -1,0 +1,10 @@
+{
+  "_note": "每道题额外的 pip 版本约束。不 pin 的话 pip 装最新的，老仓库跑不起来（gold 自检发现的）。",
+  "pallets__flask-4992": ["pytest<8", "werkzeug<3"],
+  "mwaskom__seaborn-2848": ["matplotlib<3.9", "pandas<2.2"],
+  "mwaskom__seaborn-3010": ["matplotlib<3.9", "pandas<2.2"],
+  "mwaskom__seaborn-3190": ["matplotlib<3.9", "pandas<2.2"],
+  "mwaskom__seaborn-3407": ["matplotlib<3.9", "pandas<2.2"],
+  "pylint-dev__pylint-7080": ["astroid<3", "py"],
+  "pylint-dev__pylint-7993": ["astroid<3", "py"]
+}

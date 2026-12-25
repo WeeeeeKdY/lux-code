@@ -8,6 +8,10 @@ dist/
 
 # bench 的产出（每次 run 一份仓库拷贝 + 日志），不入库
 bench/runs/
+# SWE-bench：gh tarball 缓存 + 每题 checkout 出来的仓库快照（121M）；
+# 手写的 task-* 是入库的，所以只忽略带 __ 的 instance 目录
+bench/.swecache/
+bench/fixtures/*__*/
 __pycache__/
 
 # npm 发布时由 scripts/copy-guard.mjs 生成
