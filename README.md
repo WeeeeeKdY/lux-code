@@ -11,20 +11,6 @@
 Lux = pi 1.10.0 引擎（vendored）+ 12 个随包扩展 + Workflow 编排 + ACP / serve 传输层
 ```
 
-## 为什么不是薄壳
-
-早先的版本只做一件事：`import { main } from "pi"`，然后 `main(argv)`。这样有三个问题，
-每一个都会让「这是另一个产品」这句话不成立：
-
-- 用户还得先装全局 `pi`，装哪个版本由用户决定 —— 我们说的「基于 1.10.0」是假的
-- 上游一改 API，壳就碎；上游一升级，行为就变
-- 我们的扩展要单独 `npm install`，还要手工链到 `~/.pi/agent/extensions/`
-
-现在把 dist 直接 vendor 进包（`scripts/vendor.mjs` 按补丁表打品牌与修复补丁）、把扩展做成包的依赖、
-把传输层（`lux acp` / `lux serve`）写进包，这三件事一起消失。
-
----
-
 ## 核心特性
 
 - **独立 Vendored 引擎**：内置完整 `pi 1.10.0` 官方引擎与全套随包扩展，版本锁定、零外部全局依赖。
@@ -72,7 +58,7 @@ lux-code/
 │   │   ├── bin/lux-init.js     # lux-init：交互向导（models.json + 选装扩展 + AGENTS.md）
 │   │   ├── bin/runtime/        # SessionRuntime（单写者队列 + 标准事件流）、会话锁与存储
 │   │   ├── dist/               # vendored 的 pi 1.10.0 dist（约 22M，随包发布）
-│   │   ├── scripts/vendor.mjs  # 拉 dist + 按补丁表打补丁（品牌、修复）
+│   │   ├── scripts/vendor.mjs  # 拉 dist + 按补丁表打修复补丁
 │   │   └── docs/               # 引擎文档（随包发）
 │   ├── extensions-pi/          # 扩展包：lux-extensions（12 个扩展 + src + tests）
 │   └── extensions/
@@ -81,7 +67,7 @@ lux-code/
 ├── tools/lux-eval/             # trace 查看 / 对比 + 评测脚本（零依赖）
 ├── docs/                       # 传输层与设计文档
 ├── install.sh
-└── package.json                # 入口壳：scripts 转发到 packages/agent
+└── package.json                # 根 package.json：scripts 转发到 packages/agent
 ```
 
 没有 workspace、也没有根 `node_modules`：两个包各自 `npm install` 互不干涉（原因见下）。
@@ -95,17 +81,6 @@ lux-code/
 
 拆开不会造成双实例：引擎在扩展加载器里用 jiti alias 把那 4 个包和 `typebox` 全部指向自己的实例，
 扩展包里就算有副本也轮不到加载。
-
-### 品牌只有一个来源
-
-`piConfig.name` 是 `"lux"`，命令名、终端标题、横幅、配置目录全从它派生。`bin` 里没有 `pi`，
-装完也不会有 `pi` 命令。横幅那行不是 `APP_NAME` 拼的（上游写死了 `P`+`i`），所以 `vendor.mjs`
-用补丁表把它改成从 `APP_NAME` 派生：
-
-- `APP_NAME = "pi"` 时结果与上游逐字节一致，`"lux"` 时是 `Lux` —— **没有硬编品牌名**
-- 补丁命中 0 次就**中止**，不静默放过；打完对每个改过的文件跑 `node --check`
-- 每个补丁带 `only:` 限定目标文件（不限定的话，注 import 会命中几十个文件，其中本来就
-  import 了 `APP_NAME` 的会直接变重复声明）
 
 ---
 
@@ -140,7 +115,7 @@ cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
 > `dist/`（vendored 的 pi 引擎，约 22M）**不入库**，是 `npm run vendor` 从上游发行版
-> 生成 + 打品牌补丁的；上面的 `npm install` 会通过 `prepare` 顺带跑一遍。
+> 生成 + 打补丁的；上面的 `npm install` 会通过 `prepare` 顺带跑一遍。
 > 如果你是 clone 完**直接** `npm install -g .`（软链装法不跑 prepare），会缺 dist ——
 > 那时跑一次 `npm run vendor` 就行（缺 dist 时命令行也会这么提示）。
 
@@ -366,7 +341,6 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 
 - `packages/agent` 的引擎是 **vendored**（`scripts/vendor.mjs` 按补丁表从上游发行版生成
   `dist/`）—— **不要直接改 `packages/agent/dist`**，会被 vendor 覆盖；要改就加补丁条目。
-- 改完跑一次 `npm run brand-check`（检查有没有漏掉的品牌替换）。
 - 前后端改动要分别编译：`extensions/workflow` 的 `frontend/dist/index.html` 是手写单文件，
   `src/` 用 `tsc -p tsconfig.json` 编到 `dist/`。
 
@@ -395,9 +369,9 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 
 ---
 
-## 已知限制
+## TODO
 
-诚实的清单，都是还没收尾的地方：
+还没收尾的地方，接下来要做的：
 
 - **发布顺序是先扩展包、再引擎**：`packages/agent` 的 `package.json` 里扩展包写的是
   `file:../extensions-pi`（源码树里这么做是故意的），发布用 `npm run publish:engine` 临时

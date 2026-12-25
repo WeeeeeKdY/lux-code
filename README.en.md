@@ -11,21 +11,6 @@
 Lux = vendored pi 1.10.0 engine + 12 bundled extensions + Workflow engine + ACP / serve transports
 ```
 
-## Why not a thin shell
-
-The first version did one thing: `import { main } from "pi"`, then `main(argv)`. That breaks the
-claim of being a separate product in three ways:
-
-- You still had to install global `pi`, and which version you got was your problem — "based on 1.10.0" was a lie
-- One upstream API change and the shell breaks; one upstream upgrade and the behaviour changes
-- Our extensions needed a separate `npm install` and manual linking into `~/.pi/agent/extensions/`
-
-Now the dist is vendored into the package (`scripts/vendor.mjs` applies a patch table for branding
-and fixes), the extensions are a package dependency, and the transports (`lux acp` / `lux serve`)
-ship with it — all three problems are gone.
-
----
-
 ## Key Features
 
 - **Vendored Engine**: Bundles the complete `pi 1.10.0` runtime and built-in extensions — pinned versions, zero global engine dependencies.
@@ -73,7 +58,7 @@ lux-code/
 │   │   ├── bin/lux-init.js     # lux-init: interactive setup (models.json + extension picker + AGENTS.md)
 │   │   ├── bin/runtime/        # SessionRuntime (single-writer queue + normalized event stream), lock, store
 │   │   ├── dist/               # vendored pi 1.10.0 dist (~22M, shipped with the package)
-│   │   ├── scripts/vendor.mjs  # fetch dist + apply the patch table (branding, fixes)
+│   │   ├── scripts/vendor.mjs  # fetch dist + apply the patch table (fixes)
 │   │   └── docs/               # engine docs (shipped with the package)
 │   ├── extensions-pi/          # extension package: lux-extensions (12 extensions + src + tests)
 │   └── extensions/
@@ -82,7 +67,7 @@ lux-code/
 ├── tools/lux-eval/             # trace viewer / diff + evaluation scripts (zero dependencies)
 ├── docs/                       # transport and design documents
 ├── install.sh
-└── package.json                # thin entry: scripts forward to packages/agent
+└── package.json                # root package.json: scripts forward to packages/agent
 ```
 
 No workspaces and no root `node_modules`: each package runs its own `npm install` (see below).
@@ -98,17 +83,6 @@ two runtime module instances). One `package.json` cannot play both roles, so the
 Splitting does not create two instances: the engine's extension loader aliases those four packages
 (and `typebox`) via jiti to its own copies, so any duplicate inside the extension package never
 gets loaded.
-
-### One source of brand truth
-
-`piConfig.name` is `"lux"`; command name, terminal title, banner and config directory all derive
-from it. There is no `pi` in `bin`, and installing `lux` never creates a `pi` command. The banner
-is not built from `APP_NAME` upstream (it hard-codes `P` + `i`), so `vendor.mjs` patches it to
-derive from `APP_NAME`:
-
-- with `APP_NAME = "pi"` the output is byte-identical to upstream, with `"lux"` it reads `Lux` — **no brand name is hard-coded**
-- a patch that matches 0 times **aborts** instead of silently passing; every touched file is `node --check`ed
-- each patch carries an `only:` file filter (without it, injecting an import hits dozens of files, and those that already import `APP_NAME` would become duplicate declarations)
 
 ---
 
@@ -143,7 +117,7 @@ cd lux-code/packages/agent && npm install && npm install -g .
 ```
 
 > `dist/` (the vendored pi engine, ~22M) is **not checked in** — `npm run vendor` generates it
-> from the upstream release and applies the branding patches; the `npm install` above runs it via
+> from the upstream release and applies the patches; the `npm install` above runs it via
 > `prepare`. If you skip that and go straight to `npm install -g .` (symlink install, no
 > `prepare`), dist will be missing — run `npm run vendor` once (the CLI says so too).
 
@@ -370,7 +344,6 @@ cd packages/extensions/workflow && npx tsc -p tsconfig.json && npm test
 - The engine in `packages/agent` is **vendored** (`scripts/vendor.mjs` regenerates `dist/` from the
   upstream release via a patch table) — **do not edit `packages/agent/dist` directly**, it gets
   overwritten; add a patch entry instead.
-- Run `npm run brand-check` after edits (catches missed brand renames).
 - Frontend and backend build separately: `extensions/workflow`'s `frontend/dist/index.html` is a
   hand-written single file, while `src/` is compiled with `tsc -p tsconfig.json` into `dist/`.
 
@@ -396,9 +369,9 @@ The engine's full documentation ships in `packages/agent/docs/`:
 
 ---
 
-## Known limitations
+## TODO
 
-An honest list of what is not finished yet:
+Not finished yet — what comes next:
 
 - **Publish order matters**: `packages/agent` declares the extension package as
   `file:../extensions-pi` (deliberate in the source tree). `npm run publish:engine` swaps it for a
