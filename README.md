@@ -306,20 +306,22 @@ node tools/lux-eval/run.mjs                              # 跑 cases/*.json（--
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `LUX_CODING_AGENT_DIR` | `~/.lux/agent` | 配置目录（`PI_CODING_AGENT_DIR` 也认） |
-| `PI_GUARD_MODE` | `ask` | 门禁模式：`off` / `audit` / `ask` / `strict` |
-| `PI_GUARD_FAIL` | 放行 | `closed` = 门禁自身出错时改为拒 |
-| `PI_GUARD_WRITE_SCOPE` | `any` | `cwd` = 写只允许落在会话目录 + `allowWrite` |
-| `PI_MEMORY_MODE` | — | `off` 关掉整个记忆扩展（子代理会带） |
-| `PI_MEMORY_INJECT` | `brief` | 注入档位 `brief` / `full` / `off` |
-| `PI_MEMORY_MODEL` | `Xenova/bge-small-zh-v1.5` | 嵌入模型（覆盖 `memory.json`） |
-| `PI_MEMORY_MODEL_DTYPE` / `_POOLING` | `q8` / `cls` | onnx 精度 / 池化方式 |
-| `PI_MEMORY_ARCHIVE` | 开 | `0` = 关掉自动冷热归档 |
-| `PI_MEMORY_OFFLINE` | — | `1` = 禁联网下载模型 |
+| `LUX_GUARD_MODE` | `ask` | 门禁模式：`off` / `audit` / `ask` / `strict` |
+| `LUX_GUARD_FAIL` | 放行 | `closed` = 门禁自身出错时改为拒 |
+| `LUX_GUARD_WRITE_SCOPE` | `any` | `cwd` = 写只允许落在会话目录 + `allowWrite` |
+| `LUX_MEMORY_MODE` | — | `off` 关掉整个记忆扩展（子代理会带） |
+| `LUX_MEMORY_INJECT` | `brief` | 注入档位 `brief` / `full` / `off` |
+| `LUX_MEMORY_MODEL` | `Xenova/bge-small-zh-v1.5` | 嵌入模型（覆盖 `memory.json`） |
+| `LUX_MEMORY_MODEL_DTYPE` / `_POOLING` | `q8` / `cls` | onnx 精度 / 池化方式 |
+| `LUX_MEMORY_ARCHIVE` | 开 | `0` = 关掉自动冷热归档 |
+| `LUX_MEMORY_OFFLINE` | — | `1` = 禁联网下载模型 |
 | `LUX_TRACE_ENDPOINT` / `LUX_TRACE_TOKEN` | — | 设了就把 trace 自动上传到 trace 服务 |
 | `LUX_WORKFLOW_PORT` | `18789` | Workflow 服务端口 |
-| `PI_DAILY_BUDGET` | — | 当日花费（美元）超了提醒一次（只提醒，不熔断） |
-| `PI_SUBAGENT_DEPTH` | `2` | 子代理最大嵌套层数 |
+| `LUX_DAILY_BUDGET` | — | 当日花费（美元）超了提醒一次（只提醒，不熔断） |
 | `LUX_SERVE_PORT` / `LUX_SERVE_HOST` | `8790` / `127.0.0.1` | `lux serve` 监听地址 |
+
+表里的变量以 `LUX_` 前缀为准；`PI_` 前缀的同名变量也认（这些扩展同时以 `pi-*` 包发到 npm
+给上游 pi 用），两个都设时 `LUX_` 优先。
 
 （扩展相关的完整清单见 [`packages/extensions-pi/README.md`](packages/extensions-pi/README.md)；
 引擎层的见 `packages/agent/docs/environment-variables.md`。）

@@ -23,27 +23,30 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 
 | 扩展 | 做什么 | 命令 / 工具 | 配置 |
 |---|---|---|---|
-| `guard` | 危险操作门禁 + 审计 + 写作用域 + 重复调用检测 | `/guard [status\|audit]` | `guard.json`、`PI_GUARD_*` |
-| `memory` | 本地长期记忆（向量 + BM25 混合检索），跨会话注入 | `/memory [stats\|list\|search\|add\|archive\|model\|reembed]`、`remember`、`recall` | `memory.json`、`PI_MEMORY_*` |
-| `sessions` | 跨会话协作：列会话、读历史、互相发信 | `/sessions`、`list_sessions`、`read_session`、`ask_session`、`send_session_message` | `PI_SESSION_ASK_*` |
-| `subagent` | 把独立任务外包给另一个引擎进程，只回收结论 | `/subagent <任务>`、`spawn_subagent` | `PI_SUBAGENT_BIN`、`PI_SUBAGENT_DEPTH` |
+| `guard` | 危险操作门禁 + 审计 + 写作用域 + 重复调用检测 | `/guard [status\|audit]` | `guard.json`、`LUX_GUARD_*` |
+| `memory` | 本地长期记忆（向量 + BM25 混合检索），跨会话注入 | `/memory [stats\|list\|search\|add\|archive\|model\|reembed]`、`remember`、`recall` | `memory.json`、`LUX_MEMORY_*` |
+| `sessions` | 跨会话协作：列会话、读历史、互相发信 | `/sessions`、`list_sessions`、`read_session`、`ask_session`、`send_session_message` | `LUX_SESSION_ASK_*` |
+| `subagent` | 把独立任务外包给另一个引擎进程，只回收结论 | `/subagent <任务>`、`spawn_subagent` | `LUX_SUBAGENT_BIN`、`PI_SUBAGENT_DEPTH` |
 | `skills-policy` | 按 workspace / 全局开关 skill（可视化面板） | `/skills [list\|off\|on] [-g]` | `<cwd>/.lux/skills.json`、`<agentDir>/skills.json`、`SKILLS_POLICY_PORT` |
-| `stats` | 成本与用量统计（会话 + 当日合计 + 日预算提醒） | `/stats` | `stats.json`、`PI_DAILY_BUDGET` |
+| `stats` | 成本与用量统计（会话 + 当日合计 + 日预算提醒） | `/stats` | `stats.json`、`LUX_DAILY_BUDGET` |
 | `todo` | 让 agent 把计划写出来，每轮看得到自己的进度 | `todo` | — |
 | `trace-recorder` | 一个 session 一条 trace（会话原文 + manifest），可上传 | `/trace [upload]` | `LUX_TRACE_ENDPOINT`、`LUX_TRACE_TOKEN` |
 | `render-ui` | 把「界面」当一等输出：OpenUI Lang → 前端渲染 | `render_ui` | — |
-| `plannotator-auto` | 把本轮方案自动推给批注 UI（不用人输命令） | — | `PI_PLANNOTATOR_*` |
-| `codegraph` | 自动喂代码图上下文（替代 Claude Code 的 hook 脚本） | — | `PI_CODEGRAPH_*` |
+| `plannotator-auto` | 把本轮方案自动推给批注 UI（不用人输命令） | — | `LUX_PLANNOTATOR_*` |
+| `codegraph` | 自动喂代码图上下文（替代 Claude Code 的 hook 脚本） | — | `LUX_CODEGRAPH_*` |
 | `magpie` | 把本机 magpie 网关上的模型注册给引擎（模型表是活的，手抄会过期） | `/magpie [status\|url\|key\|models\|reload]` | `magpie.json`、`MAGPIE_API_KEY`、`MAGPIE_BASE_URL` |
+
+表里的环境变量以 `LUX_` 前缀为准；`PI_` 前缀的同名变量也认（这些扩展同时以 `pi-*` 包发到
+npm 给上游 pi 用），两个都设时 `LUX_` 优先。
 
 ---
 
 ## guard：门禁
 
-`PI_GUARD_MODE` 四档：`off` / `audit`（只记不拦）/ `ask`（默认，要人确认）/ `strict`（直接拒）。
-审计日志落在 `<agentDir>/guard-audit.jsonl`（`PI_GUARD_AUDIT=0` 关掉）。
+`LUX_GUARD_MODE` 四档：`off` / `audit`（只记不拦）/ `ask`（默认，要人确认）/ `strict`（直接拒）。
+审计日志落在 `<agentDir>/guard-audit.jsonl`（`LUX_GUARD_AUDIT=0` 关掉）。
 
-写作用域：`PI_GUARD_WRITE_SCOPE=cwd` 时，写文件只能落在会话目录 + `allowWrite` 白名单里。
+写作用域：`LUX_GUARD_WRITE_SCOPE=cwd` 时，写文件只能落在会话目录 + `allowWrite` 白名单里。
 
 `<agentDir>/guard.json`：
 
@@ -61,7 +64,7 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 | `allowWrite` | 永远放行的写目录 |
 | `repeatLimit` | **重复工具调用检测**的阈值，默认关（不写 = 关）；同一 `(工具 + 参数)` 在本进程累计到阈值就拦一次，拦完清零。按进程计数：主会话 / 子代理 / workflow 节点各有一份 |
 
-其它：`PI_GUARD_FAIL=closed` 门禁自身出错时改为拒（默认放行）；`PI_GUARD_MODE=off` 时不拦，
+其它：`LUX_GUARD_FAIL=closed` 门禁自身出错时改为拒（默认放行）；`LUX_GUARD_MODE=off` 时不拦，
 但 `repeatLimit` 那根保险丝仍然生效。
 
 ---
@@ -89,7 +92,7 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 | `embedDtype` | `q8` | `q8` / `fp16` / `fp32`（精度换体积） |
 | `embedPooling` | `cls` | `cls`（bge 系）或 `mean`（e5 / all-MiniLM 系）——配错语义会退化 |
 
-也认环境变量（优先级高于文件）：`PI_MEMORY_MODEL` / `PI_MEMORY_MODEL_DTYPE` / `PI_MEMORY_MODEL_POOLING`。
+也认环境变量（优先级高于文件）：`LUX_MEMORY_MODEL` / `LUX_MEMORY_MODEL_DTYPE` / `LUX_MEMORY_MODEL_POOLING`。
 写错的值会退回默认（一个笔误不该把记忆搞死）。
 
 **换模型要重建向量**：维度都可能变，旧向量不可比。所以 `meta.json` 记着上次用的模型，
@@ -106,14 +109,14 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PI_MEMORY_MODE=off` | — | 整个记忆扩展关掉（子代理会带这个） |
-| `PI_MEMORY_INJECT`（或 `LUX_MEMORY_INJECT`） | `brief` | 注入档位：`brief`（2 条/400 字符）/ `full`（5 条/1600）/ `off` |
-| `PI_MEMORY_ARCHIVE=0` | 开 | 关掉 7 天一次的自动冷热归档（`/memory archive` 仍可手动跑） |
-| `PI_MEMORY_OFFLINE=1` | — | 禁联网下载模型（先 `npm run memory:fetch` 预下载） |
-| `PI_MEMORY_MODEL_DIR` | `<memory>/models` | 模型缓存目录 |
-| `PI_MEMORY_DIR` | `<agentDir>/memory` | 记忆库目录（测试/多库用） |
-| `PI_MEMORY_SUPERSEDE` / `LUX_MEMORY_SUPERSEDE` | 开 | 新结论取代旧结论的余弦阈值，`0` = 关 |
-| `PI_MEMORY_DEBUG=1` | — | 调试日志 |
+| `LUX_MEMORY_MODE=off` | — | 整个记忆扩展关掉（子代理会带这个） |
+| `LUX_MEMORY_INJECT`（或 `LUX_MEMORY_INJECT`） | `brief` | 注入档位：`brief`（2 条/400 字符）/ `full`（5 条/1600）/ `off` |
+| `LUX_MEMORY_ARCHIVE=0` | 开 | 关掉 7 天一次的自动冷热归档（`/memory archive` 仍可手动跑） |
+| `LUX_MEMORY_OFFLINE=1` | — | 禁联网下载模型（先 `npm run memory:fetch` 预下载） |
+| `LUX_MEMORY_MODEL_DIR` | `<memory>/models` | 模型缓存目录 |
+| `LUX_MEMORY_DIR` | `<agentDir>/memory` | 记忆库目录（测试/多库用） |
+| `LUX_MEMORY_SUPERSEDE` / `LUX_MEMORY_SUPERSEDE` | 开 | 新结论取代旧结论的余弦阈值，`0` = 关 |
+| `LUX_MEMORY_DEBUG=1` | — | 调试日志 |
 
 归档：`superseded` 超过 14 天、或 60 天没被命中的记录挪到 `archive.jsonl`；活跃集另有
 上限 `maxActive`（默认 2000，超了按「冷度」砍最冷的）。归档只追加、不进检索 ——
@@ -128,7 +131,7 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 `send_session_message`（异步投信箱，对方下一轮醒着时收到）。匹配用 → ACP / REST `/messages` 的回信口。
 
 会话级单写者锁（`<session>.jsonl.lock`）由传输层写：`LUX_SESSION_LOCK_OWNER=runtime` 时
-扩展不抢锁。`PI_SESSION_ASK_DEPTH` 限制递归问话层数（默认 2）。
+扩展不抢锁。递归问话最多 `MAX_ASK_DEPTH`（2）层；`PI_SESSION_ASK_DEPTH` 是扩展传给子进程的当前层数，不是配置项。
 
 ---
 
@@ -161,14 +164,14 @@ tests/        单测：bun tests/<name>.test.ts（不装引擎也能跑）
 ## 其它扩展
 
 - **`stats`**：`message_end` 累加 token 与花费，状态栏显示；`/stats` 看本次会话 + 当日合计
-  （按天落盘 `<agentDir>/stats.json`）；`PI_DAILY_BUDGET`（美元）超了提醒一次，只提醒不熔断。
+  （按天落盘 `<agentDir>/stats.json`）；`LUX_DAILY_BUDGET`（美元）超了提醒一次，只提醒不熔断。
 - **`subagent`**：`spawn_subagent` 把独立任务丢给另一个引擎进程，`--no-session` + 只带 guard，
-  最多嵌套 `PI_SUBAGENT_DEPTH` 层（默认 2）。子进程用 `PI_SUBAGENT_BIN` → `WORKFLOW_AGENT_COMMAND`
+  最多嵌套 `MAX_DEPTH`（2）层；`PI_SUBAGENT_DEPTH` 是扩展传给子进程的当前层数，不是配置项。子进程用 `LUX_SUBAGENT_BIN` → `WORKFLOW_AGENT_COMMAND`
   → 品牌推断（lux / lyu / pi）挑二进制。
 - **`todo`**：扁平 schema 的 `todo` 工具（顶层 union 会被严格的 OpenAI 兼容网关 400 拒掉整个会话）。
 - **`render-ui`**：`render_ui` 工具把一段 OpenUI Lang 程序交给前端渲染（仪表盘、表格、表单草稿、时间线）。
-- **`plannotator-auto`**：本轮方案自动推向批注 UI；`PI_PLANNOTATOR_AUTO_DISABLED=1` 关。
-- **`codegraph`**：把代码图当上下文自动喂进去；`PI_CODEGRAPH_DISABLED=1` 关。
+- **`plannotator-auto`**：本轮方案自动推向批注 UI；`LUX_PLANNOTATOR_AUTO_DISABLED=1` 关。
+- **`codegraph`**：把代码图当上下文自动喂进去；`LUX_CODEGRAPH_DISABLED=1` 关。
 - **`magpie`**：启动时拉一次 magpie 网关的模型表注册成 provider。配置在
   `<agentDir>/magpie.json`（`baseUrl` / `apiKey` / `models` 白名单），或 `/magpie url|key|models|reload`
   现场改（改完立刻重新注册）；环境变量 `MAGPIE_BASE_URL` / `MAGPIE_API_KEY` 优先于文件。
