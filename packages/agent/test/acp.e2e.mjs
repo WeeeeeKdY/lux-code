@@ -162,6 +162,27 @@ console.log("\n场景 2：引擎要审批，客户端回「允许」");
 	});
 }
 
+// ── 2b. 审批：客户端回的 optionId 是 kind（allow_once）也算允许 ──────────
+// 现象：桌面端点「允许」之后还是不执行 —— 客户端回的是 kind 而不是我们给的 id，
+// 老的 `selected === "allow" || "allow_always"` 把它当成了拒绝。
+console.log("\n场景 2b：客户端回 optionId=allow_once（kind）→ 也应该放行");
+{
+	const r = await runSession({
+		env: { FAKE_RPC_CONFIRM: "1" },
+		permission: () => ({ outcome: { outcome: "selected", optionId: "allow_once" } }),
+	});
+	check("回给引擎的是 confirmed=true（不是 false）", () => {
+		const lines = r.engineLog.trim().split("\n").map((l) => JSON.parse(l));
+		const answer = lines.find((l) => l.type === "extension_ui_response");
+		if (!answer) throw new Error("引擎没收到 extension_ui_response");
+		if (answer.confirmed !== true) throw new Error(`confirmed=${answer.confirmed}`);
+	});
+	check("turn 继续跑完（工具有跑、stopReason 正常）", () => {
+		if (r.stopReason !== "end_turn") throw new Error(`stopReason=${r.stopReason}`);
+		if (!r.updates.some((u) => u.sessionUpdate === "tool_call")) throw new Error("工具没跑");
+	});
+}
+
 // ── 3. 审批：客户端拒绝 ──────────────────────────────────────────
 console.log("\n场景 3：引擎要审批，客户端回「拒绝」");
 {
