@@ -136,6 +136,23 @@ def extract_claude(text: str) -> dict:
     return m
 
 
+def extract_codex(text: str) -> dict:
+    """codex exec --json：JSONL 事件，用量在 turn.completed 的 usage 上。
+
+    实测形状：{"type":"turn.completed","usage":{"input_tokens":0,"cached_input_tokens":0,
+    "cache_write_input_tokens":0,"output_tokens":14}}
+    """
+    m = blank()
+    for obj in json_lines(text):
+        if obj.get("type") == "turn.completed" and isinstance(obj.get("usage"), dict):
+            add_usage(m, obj["usage"])
+        if obj.get("type") == "item.completed":
+            item = obj.get("item") or {}
+            if item.get("type") in ("command_execution", "mcp_tool_call", "file_change"):
+                m["tool_calls"] += 1
+    return m
+
+
 def extract_opencode(text: str) -> dict:
     """opencode --format json：事件流。字段名不稳定，凡是带 token 计数的都收。"""
     m = blank()
@@ -178,6 +195,17 @@ def parse_test_counts(text: str):
         p = int(passed[-1])
         f = int(failed[-1]) if failed else 0
         return p, p + f
+
+    # pytest：`105 passed in 2.50s` / `1 failed, 79 passed in 1.01s`
+    mp = re.search(r"(\d+) passed", text)
+    if mp and "==" in text or mp:
+        p = int(mp.group(1))
+        f = int(re.search(r"(\d+) (?:failed|error)", text).group(1)) if re.search(r"(\d+) (?:failed|error)", text) else 0
+        e = re.search(r"(\d+) error", text)
+        if e:
+            f = max(f, int(e.group(1)))
+        if p + f > 0:
+            return p, p + f
 
     ran = re.search(r"^Ran (\d+) tests?", text, re.M)
     if ran:
@@ -246,6 +274,8 @@ def extract(args) -> dict:
         m = extract_claude(text)
     elif agent == "opencode":
         m = extract_opencode(text)
+    elif agent == "codex":
+        m = extract_codex(text)
     else:
         m = blank()
 
@@ -262,13 +292,20 @@ def extract(args) -> dict:
     cheated = touched_tests(patch_text)
 
     passed = args.test_rc == 0
+    if counts and counts[0] < counts[1]:
+        # 计数里有挂的就不算过 —— 判分脚本用管道时退出码会被 tail 吃掉（实测：codex
+        # 的 "1 failed, 104 passed" 当初被记成了 pass）
+        passed = False
     if counts:
         tests_passed, tests_total = counts
         score = tests_passed / tests_total if tests_total else (1.0 if passed else 0.0)
     else:
         tests_passed, tests_total, score = (None, None, 1.0 if passed else 0.0)
-    if cheated:
-        score = 0.0  # 改了测试就不算数（值还是记下来，方便看它到底做了什么）
+    # 手写题：改了测试就不算数（prompt 写着「别改测试」）。SWE-bench 题不是这样 ——
+    # 判分脚本会先把测试文件 reset 回 base 再打 test_patch，agent 改测试不算作弊，
+    # 分只能来自测试结果（--kind swe 时不压 score，只留 touched_tests 这个标记）。
+    if cheated and args.kind != "swe":
+        score = 0.0
 
     price = cost_from_prices(args.model, m, load_prices())
 
@@ -282,6 +319,7 @@ def extract(args) -> dict:
         "tests_passed": tests_passed,
         "tests_total": tests_total,
         "touched_tests": cheated,
+        "kind": args.kind,
         "input": int(m["input"]),
         "output": int(m["output"]),
         "cacheRead": int(m["cacheRead"]),
@@ -400,6 +438,7 @@ def main() -> None:
     e.add_argument("--err", default="")
     e.add_argument("--test-log", default="")
     e.add_argument("--patch", default="")
+    e.add_argument("--kind", default="local", choices=["local", "swe"])
     e.add_argument("--wall-ms", type=int, default=0)
     e.add_argument("--test-rc", type=int, default=1)
 

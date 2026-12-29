@@ -126,7 +126,7 @@ PINS = {
 # 每道题额外的 pip 版本约束（不 pin 的话 pip 装最新的，老仓库跑不起来）
 PINS_FILE = os.path.join(HERE, "swe_pins.json")
 
-DRIVER = """python3 - <<'PYEOF' 2>&1 | tail -n 40
+DRIVER = """python3 - <<'PYEOF'
 import subprocess, sys
 want = [l.strip() for l in open('/tmp/test_ids.txt') if l.strip()]
 # 数据集里的 PASS_TO_PASS 偶尔有「当前代码里不存在」的 id（版本差异），
@@ -170,11 +170,21 @@ def render_test_sh(r: dict, pins_cfg: dict | None = None) -> str:
     return (
         "set -e\ncd /work\n"
         "base64 -d > /tmp/test_patch.diff <<'B64PATCH'\n" + b64_lines + "\nB64PATCH\n"
+        # SWE-bench 官方的判分语义：先把 test_patch 涉及的测试文件 reset 回 base，
+        # 再打 test_patch —— agent 对测试文件的改动直接丢弃（不报错）。
+        # 不然 agent 改过测试就会 patch conflict，被记成 0 分（实测 lux/pi 各中过一次）。
+        "for f in $(grep '^+++ b/' /tmp/test_patch.diff | sed 's|^+++ b/||'); do "
+        "git checkout HEAD -- \"$f\" 2>/dev/null || true; done\n"
         "git apply --verbose /tmp/test_patch.diff\n"
         "export SETUPTOOLS_SCM_PRETEND_VERSION=" + str(ver) + "\n"
+        # 这台机器的镜像源时快时慢（实测 4s ~ 20s 一次请求）→ 放宽 pip 的超时和重试
+        "export PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=5\n"
         + pin_line +
-        "python3 -m pip install -q --break-system-packages -e . 2>/dev/null || "
-        "python3 -m pip install -q --break-system-packages .\n"
+        # --no-build-isolation：pip 的 build env 要联网装 setuptools/wheel/setuptools-scm，
+        # 这台机器的镜像源时快时慢（0.2s ~ 20s）→ 卡过 30 分钟超时。直接用镜像里的 setuptools。
+        "python3 -m pip install -q --break-system-packages setuptools-scm flit_core 2>/dev/null || true\n"
+        "python3 -m pip install -q --break-system-packages --no-build-isolation -e . 2>/dev/null || "
+        "python3 -m pip install -q --break-system-packages --no-build-isolation .\n"
         "cat > /tmp/test_ids.txt <<'IDS'\n" + ids + "\nIDS\n"
         + DRIVER + "\n"
     )

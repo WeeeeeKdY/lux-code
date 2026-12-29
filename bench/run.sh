@@ -20,7 +20,7 @@ set -euo pipefail
 
 BENCH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE="${IMAGE:-luxbench/agents:1}"
-AGENTS="${AGENTS:-lux,pi,pi-ext,claude,opencode}"
+AGENTS="${AGENTS:-lux,pi,pi-ext,claude,codex,opencode}"
 MODELS="${MODELS:-deepseek-v4.1-flash,deepseek-v4-pro}"
 TASKS="${TASKS:-task-01-js-duration,task-02-py-ledger}"
 REPEATS="${REPEATS:-1}"
@@ -66,6 +66,7 @@ agent_cmd() {
 	pi | pi-ext) printf '%s' 'timeout "$TIMEOUT" pi -p "$PROMPT" --mode json --no-session --model "mc-code/$MODEL"' ;;
 	claude) printf '%s' 'ANTHROPIC_BASE_URL=http://127.0.0.1:8791 ANTHROPIC_AUTH_TOKEN="$MC_CODE_TOKEN" ANTHROPIC_MODEL="$MODEL" timeout "$TIMEOUT" claude -p "$PROMPT" --model "$MODEL" --output-format json --dangerously-skip-permissions --max-turns 40' ;;
 	opencode) printf '%s' 'timeout "$TIMEOUT" opencode run "$PROMPT" -m "mc-code/$MODEL" --format json' ;;
+	codex) printf '%s' 'timeout "$TIMEOUT" codex exec --skip-git-repo-check --json -m "mc-code/$MODEL" "$PROMPT" </dev/null' ;;
 	*)
 		echo "未知 agent: $1（可选 lux, pi, pi-ext, claude, opencode）" >&2
 		exit 1
@@ -136,6 +137,20 @@ for task in "${TASK_LIST[@]}"; do
 	}
 	test_sh="$(cat "$fixture/test.sh")"
 	prompts="$(task_prompts "$fixture")"
+	# SWE-bench 题：setuptools_scm 要版本号（快照没 git tag），依赖要 pin（老仓库配新库跑不起来）
+	repo_version="$(python3 -c "
+import json,sys
+try:
+    print(json.load(open('$fixture/meta.json')).get('version') or '')
+except Exception: print('')
+")"
+	pins="$(python3 -c "
+import json,sys
+try:
+    d=json.load(open('$BENCH/swe_pins.json'))
+    print(' '.join(d.get('$task', [])))
+except Exception: print('')
+")"
 	phases=$(printf '%s\n' "$prompts" | grep -c . || true)
 
 	for agent in "${AGENT_LIST[@]}"; do
@@ -178,6 +193,9 @@ for task in "${TASK_LIST[@]}"; do
 						-e PROMPT="$prompt" \
 						-e TIMEOUT="$TIMEOUT" \
 						-e BENCH_SYSTEM_REWRITE="$(agent_rewrite "$agent")" \
+					-e MAGPIE_KEY="dummy" \
+					-e REPO_VERSION="$repo_version" \
+					-e PINS="$pins" \
 						-e AGENT_CMD="$(agent_cmd "$agent")" \
 						"$IMAGE" bash /bench/incontainer.sh \
 						>>"$run/agent.log" 2>>"$run/agent.err" || true
@@ -199,8 +217,9 @@ for task in "${TASK_LIST[@]}"; do
 					git diff --cached >"$run/patch.diff" 2>/dev/null
 				) || true
 
+				kind=local; [ -f "$fixture/meta.json" ] && kind=swe
 				python3 "$BENCH/normalize.py" extract \
-					--agent "$agent" --model "$model" \
+					--agent "$agent" --model "$model" --kind "$kind" \
 					--log "$run/agent.log" --err "$run/agent.err" \
 					--test-log "$run/test.log" --patch "$run/patch.diff" \
 					--wall-ms "$((end - start))" --test-rc "$test_rc" \

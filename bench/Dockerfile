@@ -40,6 +40,8 @@ ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
 
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends python3-pip python3-venv; \
+    apt-get install -y --no-install-recommends python3-pip; \
     rm -rf /var/lib/apt/lists/*; \
-    python3 -m pip install -q --break-system-packages pytest
+    python3 -m pip install -q --break-system-packages pytest setuptools-scm wheel; \
+    # setuptools-scm：--no-build-isolation 装老仓库（pip install -e .）时 setup.py 要用它
+

@@ -20,6 +20,15 @@ for _ in $(seq 1 60); do
 	sleep 0.25
 done
 
+# SWE-bench 题：让 agent 能在容器里跑这个 repo 的测试（pip install -e . + 依赖 pin）。
+# 不做的话 agent 没法迭代验证 —— 它只能"盲改"。
+if [ -n "${REPO_VERSION:-}" ] && [ -f /work/setup.py -o -f /work/pyproject.toml ]; then
+	python3 -m pip install -q --break-system-packages setuptools-scm flit_core 2>/dev/null || true
+	[ -n "${PINS:-}" ] && python3 -m pip install -q --break-system-packages $PINS 2>/dev/null || true
+	(cd /work && SETUPTOOLS_SCM_PRETEND_VERSION="$REPO_VERSION" \
+		python3 -m pip install -q --break-system-packages --no-build-isolation -e . 2>/dev/null) || true
+fi
+
 set +e
 runuser -u bench -- env \
 	HOME=/home/bench \
