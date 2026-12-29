@@ -84,6 +84,30 @@ Splitting does not create two instances: the engine's extension loader aliases t
 (and `typebox`) via jiti to its own copies, so any duplicate inside the extension package never
 gets loaded.
 
+### How lux relates to Pi: `M_e = π · L_e`
+
+One Lambertian source, one flux, measured two ways:
+
+- **Radiance `L_e`** — flux per unit projected area per unit solid angle, in **one** direction;
+- **Exitance `M_e`** — that same flux integrated out over the whole hemisphere. For a Lambertian
+  surface the two are proportional, and the constant of proportionality is `π`:
+
+```
+M_e = π · L_e
+ lux   π   pi
+```
+
+`pi` is the `L_e` — the upstream engine: agent loop, tool protocol, session format, brightness in
+**one** direction. `lux` is the `M_e` — the same radiance times `π`, spread over the hemisphere.
+
+That `π` is not a second light source: the engine is the same vendored `pi 1.10.0` (byte-for-byte
+plus a patch table — no fork, no edits to the agent loop). `π` is the product layer integrated: the
+12 bundled extensions, the `lux acp` / `lux serve` transports, the `lux-tui` skin, workflow
+orchestration, the `~/.lux/agent` layout and its own release channel.
+
+(And `lux` — the unit of illuminance — belongs to the same family of quantities as `L_e` and `M_e`.
+The name is not an accident.)
+
 ---
 
 ## Quick Start
