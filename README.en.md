@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/lux-logo.svg" alt="lux" width="180" height="180">
+</p>
+
 # Lux
 
 <p align="center">
