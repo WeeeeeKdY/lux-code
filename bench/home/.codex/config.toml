@@ -1,0 +1,10 @@
+# SWE-bench bench：codex 只讲 OpenAI 协议（wire_api=responses），
+# 走宿主机 magpie 网关（容器里的 127.0.0.1:3499 转发到宿主机 magpie:3425）。
+model = "mc-code/deepseek-v4.1-flash"
+model_provider = "magpie"
+
+[model_providers.magpie]
+name = "magpie"
+base_url = "http://192.168.64.1:3499/v1"
+wire_api = "responses"
+env_key = "MAGPIE_KEY"
