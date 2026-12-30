@@ -54,27 +54,50 @@ export function activeLock(sessionFile) {
 
 /**
  * 抢占会话。
+ *
+ * 为什么用 `flag: "wx"`（O_EXCL 语义）而不是「先 activeLock 再 writeFile」：后者是**先查再写**，
+ * 两个进程可能都读到「没人」然后各写一份 —— 恰好是这把锁要防的「两个写者」。原子创建让
+ * 只有一个人能拿到，输的那个再去看持有者是谁。
+ *
  * @returns {{ ok: true } | { ok: false, owner: object }}
  */
 export function claimSessionLock(sessionFile, meta = {}, { allowPids = [] } = {}) {
 	if (!sessionFile) return { ok: true }; // 临时会话（--no-session）没文件
+	const path = lockPath(sessionFile);
+	const payload = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), ...meta });
+	const mine = (lock) => Boolean(lock) && (lock.pid === process.pid || allowPids.includes(lock.pid));
+
+	/** @returns {"created" | "exists" | "unavailable"} */
+	const create = () => {
+		try {
+			writeFileSync(path, payload, { mode: 0o600, flag: "wx" });
+			return "created";
+		} catch (error) {
+			// 目录不存在/只读 → 锁是保护不是准入，别拦着用
+			return error?.code === "EEXIST" ? "exists" : "unavailable";
+		}
+	};
+
+	const first = create();
+	if (first !== "exists") return { ok: true };
+
+	// 已存在：看是谁的。自己 / 自己起的引擎子进程 / 陈旧（pid 已死）/ 坏锁文件 → 可以接管
 	const holder = activeLock(sessionFile);
-	// 锁的持有者是自己起的引擎子进程（引擎里的 sessions 扩展也写锁）→ 也算自己的，
-	// 不然后升级时旧 serve 起的引擎会被自己的锁挡住（session/new 报 Internal error）
-	if (holder && holder.pid !== process.pid && !allowPids.includes(holder.pid)) {
-		return { ok: false, owner: holder };
-	}
+	if (holder && !mine(holder)) return { ok: false, owner: holder };
+
+	// 删之前再看一眼：万一我们读完它就被别人接管了，别把人家新写的删掉
+	const snapshot = readLock(sessionFile);
 	try {
-		writeFileSync(
-			lockPath(sessionFile),
-			JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), ...meta }),
-			{ mode: 0o600 },
-		);
-		return { ok: true };
+		rmSync(path, { force: true });
 	} catch {
-		// 写不进去（目录不存在/只读）：锁是保护不是准入，别拦着用
-		return { ok: true };
+		/* 删不掉就让下面的 create 自己失败 */
 	}
+	const second = create();
+	if (second !== "exists") return { ok: true };
+	// 又被人抢了 → 把对方当 owner（抢不到就是抢不到）
+	const other = activeLock(sessionFile) ?? snapshot;
+	if (other && !mine(other)) return { ok: false, owner: other };
+	return { ok: true };
 }
 
 /** 释放（只删自己那份）。 */

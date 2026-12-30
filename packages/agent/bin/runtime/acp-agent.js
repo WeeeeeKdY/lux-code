@@ -142,20 +142,25 @@ export function toReplayUpdates(messages) {
  */
 /**
  * 客户端回的 `optionId` 不一定是「我们给的那两个字面值」—— 有的客户端会把它换成
- * `kind`（`allow_once` / `allow_always` / `reject_once`）或者自己起的名
- * （`approve`、`Accept`、`yes`…）。原来是 `selected === "allow" || "allow_always"` 的
- * 严格比较 —— 客户端只要回 `allow_once`，就会被当成「拒绝」，用户在界面上明明点了允许，
- * guard 那边收到的却是 `confirmed=false`（表现为「点了允许还是不执行」）。
+ * `kind`（`allow_once` / `allow_always` / `reject_once`）或者自己起的名（`Approve`…）。
+ * 原来是 `selected === "allow" || "allow_always"` 的严格比较 —— 客户端只要回 `allow_once`，
+ * 就会被当成「拒绝」，用户在界面上明明点了允许，guard 那边收到的却是 `confirmed=false`
+ * （表现为「点了允许还是不执行」）。
  *
- * 所以按语义归一：`selected` 且 optionId 以 allow/approve/accept/yes 开头 → 允许；
- * 带 always 的算「本次会话都允许」；其它（含 cancelled）→ 拒绝。
+ * 但「容错」不能做成前缀匹配：`/^(allow|approve)/` 会把 `allow_unknown` 也算允许 ——
+ * 安全判定**只认白名单**，认不出来的一律当拒绝。
  */
+const ALLOW_ONCE_IDS = new Set(["allow", "allow_once"]);
+const ALLOW_ALWAYS_IDS = new Set(["allow_always"]);
+
 export function permissionVerdict(result) {
 	const outcome = result?.outcome;
 	if (!outcome || outcome.outcome !== "selected") return { confirmed: false, always: false };
+	// 大小写不敏感（有的客户端会回 "Allow"）：仍然只认白名单里这几个名字
 	const id = String(outcome.optionId ?? "").trim().toLowerCase();
-	const confirmed = /^(allow|approve|accept|yes|ok)/.test(id);
-	return { confirmed, always: confirmed && id.includes("always") };
+	if (ALLOW_ALWAYS_IDS.has(id)) return { confirmed: true, always: true };
+	if (ALLOW_ONCE_IDS.has(id)) return { confirmed: true, always: false };
+	return { confirmed: false, always: false }; // 未知值（含 deny / reject_* / cancelled）→ 拒绝
 }
 
 export function createAcpAgent({ runtime, version }) {

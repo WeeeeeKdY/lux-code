@@ -183,6 +183,22 @@ console.log("\n场景 2b：客户端回 optionId=allow_once（kind）→ 也应�
 	});
 }
 
+// ── 2c. 审批：认不出来的 optionId 一律当拒绝 ─────────────────────────────
+// 不能做成前缀匹配：allow_unknown 这种也得拒，不然「容错」就变成了权限漏洞。
+console.log("\n场景 2c：客户端回 optionId=allow_unknown → 必须当拒绝");
+{
+	const r = await runSession({
+		env: { FAKE_RPC_CONFIRM: "1" },
+		permission: () => ({ outcome: { outcome: "selected", optionId: "allow_unknown" } }),
+	});
+	check("回给引擎的是 confirmed=false（未知值不能当允许）", () => {
+		const lines = r.engineLog.trim().split("\n").map((l) => JSON.parse(l));
+		const answer = lines.find((l) => l.type === "extension_ui_response");
+		if (!answer) throw new Error("引擎没收到 extension_ui_response");
+		if (answer.confirmed !== false) throw new Error(`confirmed=${answer.confirmed}`);
+	});
+}
+
 // ── 3. 审批：客户端拒绝 ──────────────────────────────────────────
 console.log("\n场景 3：引擎要审批，客户端回「拒绝」");
 {
