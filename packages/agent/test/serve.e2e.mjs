@@ -445,6 +445,48 @@ console.log("\n场景 4：会话文件管理（title / history 删除）");
 	}
 }
 
+// ── 场景 5：幂等（clientMessageId）─────────────────────────────────
+// 断线重连的客户端常把同一个 prompt 再发一次 —— 不去重就会把工具执行两遍。
+console.log("\n场景 5：同一个 clientMessageId 发两次 → 引擎只跑一轮");
+{
+	const port = 18200 + ((process.pid + 7) % 2000);
+	const { base, child } = await startServer(port);
+	try {
+		const created = await createSession(base);
+		const sse = await subscribe(base, created.sessionId);
+
+		const post = () =>
+			fetch(`${base}/sessions/${created.sessionId}/prompt`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ text: "hi", clientMessageId: "msg-1" }),
+			});
+
+		const first = await post();
+		const second = await post();
+		const firstBody = await first.json();
+		const secondBody = await second.json();
+
+		for (let i = 0; i < 200 && !sse.events.some((e) => e.type === "turn_done"); i += 1) await sleep(25);
+
+		check("第一次：202 accepted，且没有 deduped 标记", () => {
+			if (first.status !== 202) throw new Error(`status=${first.status}`);
+			if (firstBody.deduped) throw new Error(JSON.stringify(firstBody));
+		});
+		check("第二次同 id：202 且带 deduped: true", () => {
+			if (second.status !== 202) throw new Error(`status=${second.status}`);
+			if (secondBody.deduped !== true) throw new Error(JSON.stringify(secondBody));
+		});
+		check("引擎只跑了一轮（SSE 里只有 1 个 turn_start）", () => {
+			const starts = sse.events.filter((e) => e.type === "turn_start").length;
+			if (starts !== 1) throw new Error(`turn_start=${starts}`);
+		});
+		await sse.close(); // 先关掉 SSE 再杀 serve，否则那条 fetch 会以「对端已关闭」reject
+	} finally {
+		child.kill();
+	}
+}
+
 if (failed > 0) {
 	console.error(`\n❌ ${failed} 条没过`);
 	process.exit(1);

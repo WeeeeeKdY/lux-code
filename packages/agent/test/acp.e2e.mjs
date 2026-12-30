@@ -37,7 +37,7 @@ function check(name, fn) {
  * @param {Record<string,string>} [options.env] 额外环境变量（FAKE_RPC_CONFIRM 等）
  * @param {(params: any) => any} [options.permission] 收到 session/request_permission 时怎么回
  */
-async function runSession({ env = {}, permission, afterNew } = {}) {
+async function runSession({ env = {}, permission, afterNew, clientMessageId, twice = false } = {}) {
 	const logFile = path.join(tmpdir(), `lux-acp-e2e-${process.pid}-${Math.random().toString(36).slice(2)}.log`);
 	const child = spawn(process.execPath, [acpBin], {
 		env: { ...process.env, LUX_ACP_ENGINE: fakeEngine, FAKE_RPC_LOG: logFile, ...env },
@@ -60,6 +60,7 @@ async function runSession({ env = {}, permission, afterNew } = {}) {
 	let init;
 	let sessionId;
 	let stopReason;
+	let secondStopReason;
 	let session;
 	let setModelResult;
 	try {
@@ -70,11 +71,15 @@ async function runSession({ env = {}, permission, afterNew } = {}) {
 			if (afterNew) {
 				setModelResult = await afterNew(ctx, sessionId, session);
 			}
-			const result = await ctx.request(methods.agent.session.prompt, {
+			const promptParams = {
 				sessionId,
 				prompt: [{ type: "text", text: "hi" }],
-			});
+				...(clientMessageId ? { _meta: { clientMessageId } } : {}),
+			};
+			const result = await ctx.request(methods.agent.session.prompt, promptParams);
 			stopReason = result.stopReason;
+			// 幂等：同一个 _meta.clientMessageId 再发一次
+			if (twice) secondStopReason = (await ctx.request(methods.agent.session.prompt, promptParams)).stopReason;
 		});
 	} finally {
 		child.kill();
@@ -88,7 +93,7 @@ async function runSession({ env = {}, permission, afterNew } = {}) {
 	}
 	rmSync(logFile, { force: true });
 
-	return { init, sessionId, session, setModelResult, stopReason, updates, permissionRequests, engineLog };
+	return { init, sessionId, session, setModelResult, stopReason, secondStopReason, updates, permissionRequests, engineLog };
 }
 
 // ── 1. 普通一个 turn ─────────────────────────────────────────────
@@ -126,6 +131,21 @@ console.log("场景 1：普通 turn");
 		const prompt = lines.find((l) => l.type === "prompt");
 		if (!prompt) throw new Error("引擎没收到 prompt 命令");
 		if (prompt.message !== "hi") throw new Error(`message=${JSON.stringify(prompt.message)}`);
+	});
+}
+
+// ── 1b. 幂等：同一个 _meta.clientMessageId 发两次 → 引擎只收到一次 ────────
+console.log("\n场景 1b：同 id 的 prompt 发两次 → 引擎只跑一次");
+{
+	const r = await runSession({ clientMessageId: "msg-1", twice: true });
+	check("引擎日志里只有 1 条 prompt 命令", () => {
+		const lines = r.engineLog.trim().split("\n").map((l) => JSON.parse(l));
+		const prompts = lines.filter((l) => l.type === "prompt");
+		if (prompts.length !== 1) throw new Error(`prompt=${prompts.length}`);
+	});
+	check("两次都拿到 stopReason", () => {
+		if (!r.stopReason) throw new Error("第一次没 stopReason");
+		if (!r.secondStopReason) throw new Error("第二次没 stopReason");
 	});
 }
 

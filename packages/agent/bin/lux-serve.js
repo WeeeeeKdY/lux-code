@@ -226,10 +226,14 @@ const server = createServer(async (req, res) => {
 			if (body === null) return json(res, 400, { error: "body 不是 JSON" });
 			if (typeof body.text !== "string") return json(res, 400, { error: "缺 text" });
 			const wait = url.searchParams.get("wait") === "1";
-			const promise = runtime.prompt(id, body.text);
+			// 幂等：客户端（重连/重试）带上 clientMessageId，同一个 id 再发一次不会重复执行
+			const clientMessageId =
+				typeof body.clientMessageId === "string" && body.clientMessageId ? body.clientMessageId : undefined;
+			const deduped = clientMessageId ? runtime.hasPrompt(id, clientMessageId) : false;
+			const promise = runtime.prompt(id, body.text, { clientMessageId });
 			if (!wait) {
 				promise.catch(() => {});
-				return json(res, 202, { accepted: true });
+				return json(res, 202, deduped ? { accepted: true, deduped: true } : { accepted: true });
 			}
 			try {
 				return json(res, 200, { stopReason: await promise });

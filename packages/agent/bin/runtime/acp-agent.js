@@ -389,7 +389,10 @@ export function createAcpAgent({ runtime, version }) {
 			.map((block) => (block.type === "text" ? block.text : ""))
 			.filter(Boolean)
 			.join("\n");
-		const stopReason = await runtime.prompt(params.sessionId, text);
+		// 幂等键：ACP 没有这个字段，放 `_meta.clientMessageId`（协议允许任意 _meta）
+		const clientMessageId =
+			typeof params?._meta?.clientMessageId === "string" ? params._meta.clientMessageId : undefined;
+		const stopReason = await runtime.prompt(params.sessionId, text, { clientMessageId });
 		return { stopReason };
 	});
 

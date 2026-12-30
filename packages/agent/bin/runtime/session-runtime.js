@@ -42,6 +42,9 @@ import {
 } from "./event-schema.js";
 
 /** 审批没人回话就等这么久，然后按拒绝回（别让引擎无限挂着）。 */
+/** 幂等：每个会话最多记这么多个 clientMessageId */
+const MAX_PROMPT_IDS = 200;
+
 const PERMISSION_TIMEOUT_MS = Number(process.env.LUX_PERMISSION_TIMEOUT_MS ?? 120_000);
 
 /** 从 confirm 的标题里取规则 id（`需要确认（write-outside）`）。取不到就是 null。 */
@@ -188,6 +191,12 @@ export class SessionRuntime extends EventEmitter {
 			pendingPermissions: new Map(),
 			/** 本次会话已经放行过的规则 id（allow_always） */
 			allowedRules: new Set(),
+			/**
+			 * 幂等：客户端带来的 clientMessageId → 那次 prompt 的 promise。
+			 * 断线重连的客户端常会把同一个请求再发一次 —— 不去重就会把同一个 prompt
+			 * 送进引擎两遍，工具被执行两次。
+			 */
+			promptIds: new Map(),
 		};
 
 		client.on("event", (record) => {
@@ -361,9 +370,13 @@ export class SessionRuntime extends EventEmitter {
 	 * 发一个 prompt。**排队**：同一 session 串行。
 	 * @returns {Promise<string>} stopReason（"end_turn" | "cancelled"）
 	 */
-	prompt(sessionId, text) {
+	prompt(sessionId, text, { clientMessageId } = {}) {
 		const session = this.sessions.get(sessionId);
 		if (!session) return Promise.reject(new Error(`没有这个会话：${sessionId}`));
+
+		// 幂等：同一个 clientMessageId 再发一次 → 返回同一个 promise，不再送进引擎
+		const key = typeof clientMessageId === "string" && clientMessageId ? clientMessageId : null;
+		if (key && session.promptIds.has(key)) return session.promptIds.get(key);
 
 		const run = async () => {
 			session.busy = true;
@@ -394,7 +407,22 @@ export class SessionRuntime extends EventEmitter {
 			() => undefined,
 			() => undefined,
 		);
+		if (key) {
+			session.promptIds.set(key, result);
+			// 只留最近 200 个 id（长会话里一直发同一个 id 的情况很少，但别无限涨）
+			while (session.promptIds.size > MAX_PROMPT_IDS) {
+				const oldest = session.promptIds.keys().next().value;
+				session.promptIds.delete(oldest);
+			}
+		}
 		return result;
+	}
+
+	/** 这个 clientMessageId 是不是已经收过了（给传输层回 deduped 用） */
+	hasPrompt(sessionId, clientMessageId) {
+		const session = this.sessions.get(sessionId);
+		if (!session || typeof clientMessageId !== "string" || !clientMessageId) return false;
+		return session.promptIds.has(clientMessageId);
 	}
 
 	/** 中止当前 turn（ACP 的 session/cancel）。 */

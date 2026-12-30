@@ -111,12 +111,25 @@ lux serve --port 8790 --host 127.0.0.1     # defaults: 8790 / 127.0.0.1
 | `POST /sessions/:id/title` `{ title }` | Rename → `{ title }` (for a session that is not running, appends a `session_info` line) |
 | `GET /sessions/:id/events` | SSE, `event: <type>` + `data: <standard event JSON>` (the payload carries `kind` and `processed_at`) |
 | `GET /sessions/:id/state` | → `{ sessionId, status }` (so a client that just connected can ask "what state is it in" without reading the SSE history) |
-| `POST /sessions/:id/prompt` `{ text }` | → `202 { accepted: true }`; add `?wait=1` to wait for the turn to end and get `{ stopReason }` |
+| `POST /sessions/:id/prompt` `{ text, clientMessageId? }` | → `202 { accepted: true }`; add `?wait=1` to wait for the turn to end and get `{ stopReason }`. Pass a `clientMessageId` to make the call idempotent — sending the same id again returns `202 { accepted: true, deduped: true }` and does **not** re-run the prompt (see below) |
 | `POST /sessions/:id/cancel` | Interrupt the current turn |
 | `POST /sessions/:id/permission` `{ requestId, confirmed }` | Answers a `permission_request` from the SSE stream; already answered or timed out → `409` |
 | `DELETE /sessions/:id` | Stops the session and kills the engine child process (**leaves files on disk alone**); add `?history=1` to delete the session file too (irreversible) |
 | `POST/GET/DELETE /acp` | **ACP over Streamable HTTP** (the same `session/*` methods) |
 | `ws://host:port/acp` | **ACP over WebSocket** (same) |
+
+### Idempotent prompts (`clientMessageId`)
+
+A client that reconnects or times out will often re-send the prompt it never got an answer for.
+Without a guard that runs the same turn twice — and the tools twice with it.
+
+* HTTP: put `clientMessageId` in the body.
+* ACP: `session/prompt` has no such field, so it rides in `_meta.clientMessageId`.
+
+The runtime keeps, per session, the last 200 ids with the promise of the turn they started. A
+repeat id returns that same promise (so `?wait=1` still waits for the original turn) and
+answers `deduped: true`; the engine sees no second `prompt` command. Ids live in memory only —
+after a `lux serve` restart the sessions themselves are gone anyway.
 
 ### Approvals (ask-level operations from guard)
 
