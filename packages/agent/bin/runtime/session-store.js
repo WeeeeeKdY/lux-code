@@ -11,7 +11,17 @@
  */
 
 import "../ensure-dist.js";
-import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync } from "node:fs";
+import {
+	appendFileSync,
+	closeSync,
+	existsSync,
+	openSync,
+	readdirSync,
+	readSync,
+	realpathSync,
+	rmSync,
+	statSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 // 同上：动态 import，让 ensure-dist 的提示先跑（静态 import 在链接阶段就炸）
@@ -20,6 +30,20 @@ const { getAgentDir } = await import("../../dist/config.js");
 const HEAD_BYTES = 32 * 1024;
 const TAIL_BYTES = 64 * 1024;
 const MAX_TITLE = 120;
+
+/**
+ * cwd 比对要先解开符号链接：macOS 上 `/tmp` → `/private/tmp`、`/var` → `/private/var`，
+ * 会话里记的是引擎解析后的真路径，客户端传进来的可能是别名 —— 直接 `resolve()` 比会
+ * 匹配不上（`GET /sessions?cwd=/tmp/x` 返回 0 条）。路径不存在时退回 `resolve()`。
+ */
+export function normalizeCwd(dir) {
+	const resolved = resolve(dir);
+	try {
+		return realpathSync.native(resolved);
+	} catch {
+		return resolved;
+	}
+}
 
 /** 会话根目录（与引擎的 getAgentDir 同一个来源，尊重 LUX_CODING_AGENT_DIR）。 */
 export function sessionsRoot() {
@@ -149,7 +173,7 @@ export function readSessionMeta(path) {
 export function listSessions({ cwd, limit } = {}) {
 	const root = sessionsRoot();
 	if (!existsSync(root)) return [];
-	const wantCwd = cwd ? resolve(cwd) : undefined;
+	const wantCwd = cwd ? normalizeCwd(cwd) : undefined;
 	const out = [];
 	for (const dir of readdirSync(root, { withFileTypes: true })) {
 		if (!dir.isDirectory()) continue;
@@ -158,7 +182,7 @@ export function listSessions({ cwd, limit } = {}) {
 			if (!file.endsWith(".jsonl")) continue;
 			const meta = readSessionMeta(join(dirPath, file));
 			if (!meta) continue;
-			if (wantCwd && resolve(meta.cwd) !== wantCwd) continue;
+			if (wantCwd && normalizeCwd(meta.cwd) !== wantCwd) continue;
 			out.push(meta);
 		}
 	}

@@ -167,8 +167,22 @@ export function createAcpAgent({ runtime, version }) {
 	const app = agent({ name: "Lux", version });
 	/** connect() 之后才有：用来反向通知客户端。 */
 	let connection = null;
+	/**
+	 * 本连接订阅了哪些会话（new / load / resume 成功后才登记）。
+	 * 共享的 Runtime 上所有会话的事件都会冒上来，**只往已订阅的连接推** ——
+	 * 不滤的话 A 的正文和审批会串到没开过这条会话的连接（P0-01）。
+	 */
+	const subscribed = new Set();
+	/**
+	 * 审批交给谁：
+	 *   "acp"  （默认）用 ACP 的 session/request_permission 问这个连接 —— Zed 这类客户端
+	 *   "http" 客户端在 initialize 的 `_meta.lux.permissions` 里声明 —— 不发明细请求，
+	 *          pending 留在 runtime，由 HTTP 应答（刷新页面不丢审批）
+	 */
+	let permissionMode = "acp";
 
-	app.onRequest(methods.agent.initialize, () => {
+	app.onRequest(methods.agent.initialize, ({ params } = {}) => {
+		permissionMode = params?._meta?.lux?.permissions === "http" ? "http" : "acp";
 		return {
 			protocolVersion: PROTOCOL_VERSION,
 			agentCapabilities: {
@@ -250,6 +264,7 @@ export function createAcpAgent({ runtime, version }) {
 
 	app.onRequest(methods.agent.session.new, async ({ params }) => {
 		const { sessionId } = await runtime.createSession({ cwd: params.cwd });
+		subscribed.add(sessionId);
 		const state = await modelState(sessionId);
 		return { sessionId, ...modelFields(state) };
 	});
@@ -290,6 +305,7 @@ export function createAcpAgent({ runtime, version }) {
 
 	app.onRequest(methods.agent.session.load, async ({ params }) => {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
+		subscribed.add(sessionId);
 		// 重放历史：按 ACP 约定用 session/update 把对话给客户端铺一遍
 		const messages = await runtime.messages(sessionId);
 		for (const update of toReplayUpdates(messages)) {
@@ -303,6 +319,7 @@ export function createAcpAgent({ runtime, version }) {
 	// resume：接管旧会话但不重放历史（给「能续上、但不想重放」的客户端）
 	app.onRequest(methods.agent.session.resume, async ({ params }) => {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
+		subscribed.add(sessionId);
 		const models = await modelState(sessionId);
 		return modelFields(models);
 	});
@@ -373,6 +390,7 @@ export function createAcpAgent({ runtime, version }) {
 	});
 
 	app.onRequest(methods.agent.session.delete, async ({ params }) => {
+		subscribed.delete(params.sessionId);
 		const found = findSession(params.sessionId);
 		if (!found) throw RequestError.sessionNotFound(params.sessionId);
 		// 别的进程正在用这个会话：不能删
@@ -402,12 +420,14 @@ export function createAcpAgent({ runtime, version }) {
 
 	// 标准事件 → session/update 通知；审批请求另走 session/request_permission
 	const onRuntimeEvent = (event) => {
+		// 只推本连接订阅了的会话（P0-01）
+		if (!connection || !subscribed.has(event.sessionId)) return;
 		if (event.type === "permission_request") {
 			void askClientPermission(event);
 			return;
 		}
 		const update = toAcpUpdate(event);
-		if (!update || !connection) return;
+		if (!update) return;
 		connection.client
 			.notify(methods.client.session.update, { sessionId: event.sessionId, update })
 			.catch(() => {
@@ -423,14 +443,18 @@ export function createAcpAgent({ runtime, version }) {
 	];
 
 
-	/** 问客户端要不要放行；客户端不支持/断开 → 拒绝（权限问题一律 fail-closed）。 */
+	/**
+	 * 问客户端要不要放行。
+	 * `permissions: "http"` 的连接不接这个请求 —— pending 留在 runtime，等 HTTP 应答或 120s 超时。
+	 * 连接在等审批时断开 **不** 立刻判拒绝：请求还在 runtime 里（120s 超时兜底），
+	 * 刷新后的页面或另一个订阅了这条会话的连接仍能应答（P0-02）。
+	 */
 	async function askClientPermission(event) {
-		if (!connection) {
-			runtime.respondPermission(event.sessionId, event.requestId, false);
-			return;
-		}
+		if (permissionMode === "http") return;
+		const conn = connection;
+		if (!conn) return;
 		try {
-			const result = await connection.client.request(methods.client.session.requestPermission, {
+			const result = await conn.client.request(methods.client.session.requestPermission, {
 				sessionId: event.sessionId,
 				toolCall: {
 					toolCallId: event.requestId,
@@ -442,7 +466,7 @@ export function createAcpAgent({ runtime, version }) {
 			const { confirmed, always } = permissionVerdict(result);
 			runtime.respondPermission(event.sessionId, event.requestId, confirmed, { always });
 		} catch {
-			runtime.respondPermission(event.sessionId, event.requestId, false);
+			// 连接断了：不在这里判拒绝，交给 runtime 的 120s 超时（或另一个应答者）
 		}
 	}
 
@@ -455,6 +479,7 @@ export function createAcpAgent({ runtime, version }) {
 			try {
 				connection_?.closed?.then?.(() => {
 					runtime.off("event", onRuntimeEvent);
+					subscribed.clear();
 					if (connection === connection_) connection = null;
 				});
 			} catch {

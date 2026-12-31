@@ -187,8 +187,10 @@ export class SessionRuntime extends EventEmitter {
 			spanId: null,
 			/** 同一次 turn 里等待 turn_done 的回调 */
 			onSettled: null,
-			/** 还没回话的审批：requestId → { timer, rule } */
+			/** 还没回话的审批：requestId → { timer, rule, title, message, at } */
 			pendingPermissions: new Map(),
+			/** 最近一次真实动作（tool_start / prompt）；没动过就是 null */
+			lastAction: null,
 			/** 本次会话已经放行过的规则 id（allow_always） */
 			allowedRules: new Set(),
 			/**
@@ -202,6 +204,10 @@ export class SessionRuntime extends EventEmitter {
 		client.on("event", (record) => {
 			const event = normalizeEngineEvent(record);
 			if (!event) return;
+			// 最近一次真实动作：Island 用它显示「在干什么」，不猜
+			if (event.type === "tool_start") {
+				session.lastAction = { kind: "tool", name: event.name ?? "tool", at: Date.now() };
+			}
 
 			if (event.type === "permission_request") {
 				// 这条规则本次会话已经放行过了：不打扰用户，直接回「同意」
@@ -224,7 +230,13 @@ export class SessionRuntime extends EventEmitter {
 					this.#answerPermission(session, event.requestId, false, true);
 				}, PERMISSION_TIMEOUT_MS);
 				timer.unref?.();
-				session.pendingPermissions.set(event.requestId, { timer, rule: event.rule });
+				session.pendingPermissions.set(event.requestId, {
+					timer,
+					rule: event.rule,
+					title: event.title ?? null,
+					message: event.message ?? null,
+					at: Date.now(),
+				});
 			} else if (event.type === "ui_unsupported") {
 				client.notify("extension_ui_response", { id: event.requestId, cancelled: true });
 				return;
@@ -311,6 +323,42 @@ export class SessionRuntime extends EventEmitter {
 		return session ? session.status : null;
 	}
 
+	/**
+	 * 内存里的活动摘要（`GET /activity` 用）：最近一次动作 + 还没回的审批。
+	 * 不给就是「这条会话不在本进程里跑」。
+	 */
+	activity(sessionId) {
+		const session = this.sessions.get(sessionId);
+		return session ? this.#activityOf(session) : null;
+	}
+
+	/**
+	 * 所有**在跑**的会话（= 本进程里的实例）的摘要 —— `GET /activity` 的数据源。
+	 * 只看内存，**不扫会话目录**：这是给 1s 轮询用的（P1-02）。
+	 * 历史会话（不在本进程里的）不在这里 —— 它们也自然不计入 Island 的「运行中」。
+	 */
+	activities() {
+		return [...this.sessions.values()].map((session) => this.#activityOf(session));
+	}
+
+	#activityOf(session) {
+		return {
+			sessionId: session.id,
+			cwd: session.cwd,
+			status: session.status,
+			running: session.status === SESSION_STATUS.RUNNING,
+			lastAction: session.lastAction ?? null,
+			pending: [...session.pendingPermissions.entries()].map(([requestId, p]) => ({
+				requestId,
+				title: p.title ?? null,
+				message: p.message ?? null,
+				rule: p.rule ?? null,
+				at: p.at ?? null,
+				expiresAt: typeof p.at === "number" ? p.at + PERMISSION_TIMEOUT_MS : null,
+			})),
+		};
+	}
+
 	/** 这个会话是不是正在本进程里跑着。 */
 	hasSession(sessionId) {
 		return this.sessions.has(sessionId);
@@ -380,6 +428,7 @@ export class SessionRuntime extends EventEmitter {
 
 		const run = async () => {
 			session.busy = true;
+			session.lastAction = { kind: "prompt", name: "prompt", at: Date.now() };
 			// 一个 turn 一个 span：以前对外只有 turn_done（＝只有 span.end），
 			// 外部消费者没法算这一轮花了多久、也没法和 tool_use/message 对上号。
 			session.spanId = randomUUID();
