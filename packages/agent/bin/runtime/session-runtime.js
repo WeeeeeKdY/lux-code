@@ -271,11 +271,12 @@ export class SessionRuntime extends EventEmitter {
 	}
 
 	async #spawnSession({ cwd, model, sessionPath, extraArgs = [] }) {
+		// 创建 / 回收 / 等待三处都用**同一个规范键**（复审 §5.3：别名路径曾绕过 drain）
+		const key = sessionPath ? canonicalPath(sessionPath) : null;
 		// 同一条会话刚被释放（空闲回收）又要重开：等上一代引擎真退出再起新的
-		const draining = sessionPath ? this.draining.get(sessionPath) : undefined;
+		const draining = key ? this.draining.get(key) : undefined;
 		if (draining) await draining;
 		// 等 drain 的这段时间里可能已经有人把实例建好了（并发恢复）
-		const key = sessionPath ? canonicalPath(sessionPath) : null;
 		if (key) {
 			const existing = this.#findBySessionFile(key);
 			if (existing) return { sessionId: existing.id, cwd: existing.cwd, sessionFile: existing.sessionFile, reused: true };
@@ -835,8 +836,9 @@ export class SessionRuntime extends EventEmitter {
 		session.pendingPermissions.clear();
 		this.sessions.delete(sessionId);
 		releaseSessionLock(session.sessionFile);
-		// 记下「这条会话还在收摊」：紧跟着重开要等引擎真的退出，别让两个引擎同时写一个文件
-		const file = session.sessionFile;
+		// 记下「这条会话还在收摊」：紧跟着重开要等引擎真的退出，别让两个引擎同时写一个文件。
+		// 键用规范路径 —— 别名（符号链接）重开也要认得出来。
+		const file = session.sessionFile ? canonicalPath(session.sessionFile) : null;
 		if (file) {
 			const drain = new Promise((resolve) => {
 				const timer = setTimeout(resolve, 2_000);
