@@ -1,0 +1,22 @@
+import { AcpClient } from "./acp.ts";
+const url = "ws://127.0.0.1:8899/acp";
+const cwd = "/private/tmp/lux-gui-work";
+const a = await AcpClient.connect({ url });
+a.autoPermission = null;
+await a.initialize();
+const sa = (await a.sessionNew(cwd)).sessionId;
+const t0 = Date.now();
+const promptP = a.prompt(sa, "TOOL 跑一下命令").then((r) => ({ ok: true, r, ms: Date.now() - t0 }), (e) => ({ ok: false, e: String(e), ms: Date.now() - t0 }));
+for (let i = 0; i < 40 && a.permissions.length === 0; i++) await new Promise((r) => setTimeout(r, 250));
+console.log("拿到审批请求，等待不应答…");
+const timer = setInterval(async () => {
+  const act = await (await fetch("http://127.0.0.1:8899/activity")).json();
+  const row = act.sessions.find((s: any) => s.sessionId === sa);
+  console.log(`  +${Math.round((Date.now() - t0) / 1000)}s pending=${row?.pending?.length ?? "-"} status=${row?.status ?? "-"}`);
+}, 5000);
+const res = await promptP;
+clearInterval(timer);
+console.log("prompt 结束:", JSON.stringify(res));
+const tool = a.record.filter((f: any) => f.method === "session/update" && f.params?.update?.sessionUpdate === "tool_call_update");
+console.log("tool:", tool.map((f: any) => f.params.update.status), JSON.stringify(tool[0]?.params.update.rawOutput ?? "").slice(0, 120));
+a.close();

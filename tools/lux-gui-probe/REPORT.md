@@ -86,3 +86,26 @@
 | `s3a-cancel.json` | SLOW 流 3s 后 `session/cancel` → `stopReason: cancelled` |
 | `s3b-failure.json` | stub 500 → `end_turn` 且**无 update**（§3-6 的证据） |
 | `s3c-replay.json` | `session/load` 重放：`user_message_chunk` + `agent_message_chunk` |
+
+
+---
+
+## 6　PR 2–7 的复测（lux，2026-12-31）
+
+上面 §1–§5 是 PR 1 当时的状态。后面几个 PR 修完，用新增的场景逐条复测：
+
+| 场景 | 验什么 | 结果 |
+| --- | --- | --- |
+| `s6-isolation` | B 不 load 也不该收到 A 的 update（P0-01） | 修前 3 条 → 修后 **0 条** |
+| `s7-bystander` | 旁观连接断开不该拒掉别人的审批（P0-02） | 修后 B 收不到审批、A 的 allow 生效（tool completed） |
+| `s10-concurrent-and-refresh` | 并发应答先到赢；刷新后靠 HTTP 应答 | 200/409；刷新后 pending 仍在、HTTP 200 |
+| `s11-http-permission-refresh` | `permissions:"http"` 不发 request_permission；`/activity` 有 pending；重连后能答 | 0 个 request_permission；pending 1；并发 200/409 |
+| `s12-unanswered` | 没人应答 → 120 s 超时按拒绝 | 120.3 s 后 `end_turn`，tool `failed` |
+| `s13-failure-visible` | 模型 500 → ACP `notice`（去重 1 条）+ 重放里也有 | ✅（修前 0 条 update） |
+| `s14-seq` | `session/update._meta.lux{seq,epoch}`；`load` 回快照边界 | seq 连续；边界 `{epoch,seq:6}` |
+| `s15-pagination` | 重放 limit 200 / truncated；`GET /sessions/:id/messages` 翻页 | `replay{limit:200,returned:200,total:687,truncated:true}`；两页正常 |
+| `s16-turn-attribution` | turn 内事件带 spanId；取消 A 后 B 照旧执行 | 2 个 span；A `cancelled`、B `end_turn` |
+| `s17-p0-04` | 长任务 >15 s、双向同 id、取消后再发 | 19.2 s `end_turn`；prompt id 0 == 审批 id 0 仍 `end_turn`；取消后能再发 |
+
+**环境坑**：`/private/tmp/lux-gui-work` 被 macOS 清掉后，`session/new` 给了不存在的 cwd → 引擎 spawn 退出 →
+以前只报「引擎已退出」。PR 7 之后是 `-32000 工作目录不存在：<path>`。

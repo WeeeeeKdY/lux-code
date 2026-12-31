@@ -25,7 +25,19 @@ node probe/s8-load-during-generation.ts
 node probe/s10-concurrent-and-refresh.ts
 # 大历史基线（用真实 agentDir 的 serve：LUX_SERVE_PORT=8900 lux-serve）
 SESSION_ID=… SESSION_CWD=… ACP_URL=ws://127.0.0.1:8900/acp node probe/s9-baseline.ts
+
+# PR 2–7 的复测（对应开发手册的 P0/P1）
+node probe/s11-http-permission-refresh.ts   # permissions:"http" + 刷新 + /activity + 并发应答 409
+node probe/s12-unanswered.ts                # 没人应答审批 → 120s 超时后按拒绝
+node probe/s13-failure-visible.ts           # 模型 500 → ACP notice（去重后 1 条）+ 重放里也有
+node probe/s14-seq.ts                       # session/update._meta.lux{seq,epoch} + load 的快照边界
+SESSION_ID=… SESSION_CWD=… node probe/s15-pagination.ts   # 重放 limit/truncated + GET /sessions/:id/messages 翻页
+node probe/s16-turn-attribution.ts          # turn 内事件带 spanId（排队 B 能按 span 分开）
+node probe/s17-p0-04.ts                     # 长任务 >15s / 双向同 id / 取消后再发
 ```
+
+⚠️ 会话的 `cwd` 得存在（`/private/tmp/lux-gui-work`，别用 `/tmp/...` 的别名去建、也注意 macOS 会清 `/tmp`）；
+不存在的 cwd 会被 `session/new` 以 `-32000 工作目录不存在` 拒掉。
 
 需要 Node ≥ 22（自带 `WebSocket`）；脚本是 TS，靠 Node 的类型剥离直接跑（**不要用参数属性**，strip-only 模式不支持）。
 
