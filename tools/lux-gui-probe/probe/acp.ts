@@ -1,4 +1,31 @@
 // PR 1 的最小 ACP 客户端（就为了协议验证）：JSON-RPC 2.0 over WebSocket。
+
+// ── 授权（P0-05 / 复审 §5.2）：除了 /health 与 /auth/*，一律要有效凭证 ──
+// 本机客户端的凭证在 `<agentDir>/serve.json`（0600）的 token 里；也可以用 LUX_SERVE_TOKEN 钉住。
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
+
+function resolveServeToken(): string | undefined {
+  if (process.env.LUX_SERVE_TOKEN) return process.env.LUX_SERVE_TOKEN;
+  const agentDir = process.env.LUX_CODING_AGENT_DIR ?? join(homedir(), ".lux", "agent");
+  try {
+    return JSON.parse(readFileSync(join(agentDir, "serve.json"), "utf-8")).token ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const SERVE_TOKEN = resolveServeToken();
+
+// 探针里的 fetch 都自动带上凭证（同一个进程里 patch 一次就够）
+const rawFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = ((input: any, init: any = {}) => {
+  const headers = new Headers(init.headers ?? {});
+  if (SERVE_TOKEN) headers.set("authorization", `Bearer ${SERVE_TOKEN}`);
+  return rawFetch(input, { ...init, headers });
+}) as typeof fetch;
+
 // 只用 Node 自带的 WebSocket，不引依赖。
 
 export interface AcpFrame {
@@ -48,7 +75,7 @@ export class AcpClient {
 
   private open(): Promise<AcpClient> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(this.options.url);
+      const ws = new WebSocket(withToken(this.options.url));
       this.ws = ws;
       ws.addEventListener("open", () => resolve(this));
       ws.addEventListener("error", (e) => reject(new Error("ws error")));
@@ -176,4 +203,10 @@ export class AcpClient {
   cancel(sessionId: string): void {
     this.notify("session/cancel", { sessionId });
   }
+}
+
+/** 本机凭证走 `?token=`（WS 握手用） */
+function withToken(url: string): string {
+  if (!SERVE_TOKEN || /[?&]token=/.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(SERVE_TOKEN)}`;
 }

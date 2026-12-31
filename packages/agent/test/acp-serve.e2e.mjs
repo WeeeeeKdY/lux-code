@@ -17,6 +17,18 @@ import { client, methods, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-client";
 import { createWebSocketStream } from "@agentclientprotocol/sdk/experimental/ws-client";
 
+
+// 授权（P0-05 复审 §5.2）：除了 /health 与 /auth/*，一律要有效凭证。
+// 测试里用一份固定的：serve 起的时候用 LUX_SERVE_TOKEN 钉住它，客户端这边自动带上。
+const TOKEN = "test-token";
+const realFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (input, init = {}) => {
+	// 注意别把 Headers 实例展开成普通对象（展开会得到 {}，连 content-type 一起丢）
+	const headers = new Headers(init.headers ?? {});
+	headers.set("authorization", `Bearer ${TOKEN}`);
+	return realFetch(input, { ...init, headers });
+};
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serveBin = path.join(here, "..", "bin", "lux-serve.js");
 const fakeEngine = path.join(here, "fake-rpc-engine.mjs");
@@ -41,6 +53,7 @@ const child = spawn(process.execPath, [serveBin, "--port", String(port)], {
 	env: {
 		...process.env,
 		LUX_SERVE_ENGINE: fakeEngine,
+		LUX_SERVE_TOKEN: TOKEN,
 		LUX_CODING_AGENT_DIR: mkdtempSync(path.join(tmpdir(), "lux-acp-serve-")),
 	},
 	stdio: ["ignore", "pipe", "pipe"],
@@ -87,7 +100,7 @@ try {
 	// ── ACP over WebSocket ────────────────────────────────────────
 	console.log("ACP over WebSocket（ws://…/acp）");
 	{
-		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
 		const r = await runAcp(stream, "ws");
 		check("initialize 拿到了协议版本与能力", () => {
 			if (r.init?.protocolVersion !== PROTOCOL_VERSION) throw new Error(`protocolVersion=${r.init?.protocolVersion}`);
@@ -129,8 +142,8 @@ try {
 	// ── 跨连接隔离（P0-01）：没 load 这条会话的连接收不到它的 update ──
 	console.log("\n跨连接隔离");
 	{
-		const aStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
-		const bStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const aStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
+		const bStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
 		const b = client({ name: "acp-serve-e2e-iso-b" });
 		const bUpdates = [];
 		b.onNotification(methods.client.session.update, ({ params }) => bUpdates.push(params.update));
@@ -152,7 +165,7 @@ try {
 	// ── /activity 活动摘要（Island 数据源，只看内存）──────────────
 	console.log("\n/activity 活动摘要");
 	{
-		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
 		const r = await runAcp(stream, "activity");
 		const act = await (await fetch(`${base}/activity`)).json();
 		const row = act.sessions?.find((s) => s.sessionId === r.sessionId);
@@ -173,7 +186,7 @@ try {
 	// fake engine 不写会话文件，`load` 找不到它。
 	console.log("\n失败可见与事件序号");
 	{
-		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
 		const app = client({ name: "acp-serve-e2e-fail" });
 		const updates = [];
 		const metas = [];
@@ -213,7 +226,7 @@ try {
 	// ── 不存在的 cwd → 明确的错（不是 -32603，也不是留个僵尸会话）──
 	console.log("\nsession/new 的 cwd 校验");
 	{
-		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket });
 		const app = client({ name: "acp-serve-e2e-cwd" });
 		let failure;
 		await app.connectWith(stream, async (ctx) => {

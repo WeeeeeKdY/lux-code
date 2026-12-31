@@ -35,10 +35,16 @@ function same(a, b) {
 /**
  * @param {{ host: string, port: number }} options
  */
-export function createAuth({ host, port }) {
+export function createAuth({ host, port, token }) {
+	/**
+	 * serve 自己的凭证（**本机通道**）：写进 `serve.json`（0600），CLI / ACP / TUI 读它。
+	 * 复用已有 serve 时大家读的是同一份 —— 不再有「CLI 自己生成、跟服务对不上」。
+	 * 测试和嵌入场景可以用 `LUX_SERVE_TOKEN` 固定它。
+	 */
+	const staticToken = token ?? process.env.LUX_SERVE_TOKEN ?? newSecret();
 	/** code → 过期时间 */
 	const bootstraps = new Map();
-	/** token → 过期时间 */
+	/** token → 过期时间（浏览器兑换出来的） */
 	const tokens = new Map();
 
 	const expired = (at) => typeof at === "number" && at <= Date.now();
@@ -55,6 +61,9 @@ export function createAuth({ host, port }) {
 	);
 
 	return {
+		/** 本机客户端的凭证（写进 serve.json 给 CLI / ACP / TUI 用）。 */
+		token: staticToken,
+
 		/** 签一个一次性启动码（给 CLI 打开浏览器用的）。 */
 		mintBootstrap() {
 			prune();
@@ -89,6 +98,7 @@ export function createAuth({ host, port }) {
 		validToken(token) {
 			prune();
 			if (typeof token !== "string" || !token) return false;
+			if (same(staticToken, token)) return true;
 			for (const [key, expiresAt] of tokens) {
 				if (!expired(expiresAt) && same(key, token)) return true;
 			}
@@ -108,17 +118,20 @@ export function createAuth({ host, port }) {
 			const fetchSite = req.headers?.["sec-fetch-site"];
 			if (fetchSite === "cross-site") return { status: 403, error: "跨站请求" };
 
-			// 没有 Origin 头 = 本机进程（CLI / ACP / TUI / 探针），放行
-			if (!origin) return null;
-			if (!allowedOrigins.has(String(origin).toLowerCase())) {
+			// 来源校验：带 Origin 就必须同源。注意**不能**拿「没有 Origin」当本机进程的凭证 ——
+			// 浏览器同源 GET/HEAD 本来就不带 Origin（复审 §5.2「P0-05 授权范围」）。
+			if (origin && !allowedOrigins.has(String(origin).toLowerCase())) {
 				return { status: 403, error: `Origin 不是同源：${origin}` };
 			}
-			// 浏览器同源请求：读写都要 token（/health 与 /auth/* 除外）
+			// 身份认证：除了探活与换 token 这两个口子，**一律**要有效凭证。
+			// 浏览器用启动码换出来的 token；本机客户端用 serve.json 里那份（同一份凭证，不是免检）。
 			const path = url.pathname;
 			if (path === "/health" || path.startsWith("/auth/")) return null;
 			const bearer = String(req.headers?.authorization ?? "").replace(/^Bearer\s+/i, "");
 			const token = bearer || url.searchParams.get("token") || "";
-			if (!this.validToken(token)) return { status: 401, error: "需要授权：请用启动码换 token" };
+			if (!this.validToken(token)) {
+				return { status: 401, error: "需要授权：本机客户端读 serve.json 的 token，浏览器用启动码换 token" };
+			}
 			return null;
 		},
 	};
