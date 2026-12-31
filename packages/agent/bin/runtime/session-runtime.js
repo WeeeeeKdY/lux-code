@@ -201,6 +201,7 @@ export class SessionRuntime extends EventEmitter {
 		// 旧一代的残响：会话被释放后同一条已被重新 load（新实例），旧引擎还没死透时
 		// 吐出来的事件不能混进新一代的流里（还会带着从头开始的 seq）。
 		if (this.sessions.get(session.id) !== session) return;
+		session.updatedAt = Date.now();
 		session.seq += 1;
 		if (ACP_VISIBLE_EVENTS.has(event.type)) session.streamSeq += 1;
 		// turn 内的事件都盖同一个 spanId：客户端排队发第二条时，能把「A 的剩余输出」
@@ -334,6 +335,10 @@ export class SessionRuntime extends EventEmitter {
 			 * 客户端按边界跳过旧事件就会漏掉首段。
 			 */
 			inflight: { text: "", thinking: "" },
+			/** 会话标题（引擎 get_state 的 sessionName / set_title 之后更新）；没有就是 undefined */
+			title: undefined,
+			/** 最近一次有动静的时间（Island 上显示「时间」用） */
+			updatedAt: Date.now(),
 			/** 最近一次真实动作（tool_start / prompt）；没动过就是 null */
 			lastAction: null,
 			/** 本 turn 已经报过的模型错误（引擎重试会重复报同一条） */
@@ -539,6 +544,9 @@ export class SessionRuntime extends EventEmitter {
 	#activityOf(session) {
 		return {
 			sessionId: session.id,
+			// T13：活动摘要要带标题与更新时间（PRD R4「活动项包含标题、状态、最近可验证动作与时间」）
+			title: session.title ?? null,
+			updatedAt: session.updatedAt ?? null,
 			cwd: session.cwd,
 			status: session.status,
 			running: session.status === SESSION_STATUS.RUNNING,
@@ -567,6 +575,7 @@ export class SessionRuntime extends EventEmitter {
 		const session = this.sessions.get(sessionId);
 		if (!session) throw new Error(`没有这个会话：${sessionId}`);
 		await session.client.request("set_session_name", { name: title });
+		session.title = title;
 		return true;
 	}
 
