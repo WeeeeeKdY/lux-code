@@ -196,6 +196,10 @@ try {
 			if (notice.severity !== "error") throw new Error(`severity=${notice.severity}`);
 			if (!String(notice.description ?? "").includes("500")) throw new Error(`description=${notice.description}`);
 		});
+		check("session/update 带 _meta.lux.spanId，且同一 turn 里一致", () => {
+			const spans = new Set(metas.map((m) => m.spanId).filter((x) => typeof x === "string"));
+			if (spans.size !== 1) throw new Error(`spanId 有 ${spans.size} 个：${[...spans].join(",")}`);
+		});
 		check("session/update 带 _meta.lux{seq,epoch}，seq 递增", () => {
 			if (metas.length === 0) throw new Error("没有 _meta.lux");
 			if (typeof metas[0].epoch !== "string") throw new Error("缺 epoch");

@@ -112,7 +112,8 @@ export function toReplayUpdates(messages) {
 			continue;
 		}
 		if (message.role === "assistant") {
-			if (message.stopReason === "error" || message.errorMessage) {
+			// 同上：取消（stopReason="aborted"）不是失败，不重放成 notice
+			if (message.stopReason === "error") {
 				updates.push({
 					sessionUpdate: "notice",
 					severity: "error",
@@ -486,7 +487,17 @@ export function createAcpAgent({ runtime, version }) {
 			.notify(methods.client.session.update, {
 				sessionId: event.sessionId,
 				update,
-				...(typeof event.seq === "number" ? { _meta: { lux: { seq: event.seq, epoch: event.epoch } } } : {}),
+				...(typeof event.seq === "number"
+					? {
+							_meta: {
+								lux: {
+									seq: event.seq,
+									epoch: event.epoch,
+									...(typeof event.spanId === "string" ? { spanId: event.spanId } : {}),
+								},
+							},
+						}
+					: {}),
 			})
 			.catch(() => {
 				// 客户端断开时通知会失败，不影响会话本身
