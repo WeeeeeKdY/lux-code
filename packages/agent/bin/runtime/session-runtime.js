@@ -32,7 +32,8 @@
 
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
 import { RpcClient } from "./rpc-client.js";
 import { claimSessionLock, releaseSessionLock, SessionBusyError } from "./session-lock.js";
 import { readProjectedMessages, readProjectedMessagesAsync } from "./session-store.js";
@@ -43,6 +44,15 @@ import {
 	nextSessionStatus,
 	sessionStatusEvent,
 } from "./event-schema.js";
+
+/** 会话文件路径的规范形式（符号链接 / 相对路径都归一）—— 单写者判重靠它。 */
+function canonicalPath(p) {
+	try {
+		return realpathSync(p);
+	} catch {
+		return resolve(p);
+	}
+}
 
 /** 审批没人回话就等这么久，然后按拒绝回（别让引擎无限挂着）。 */
 /** 幂等：每个会话最多记这么多个 clientMessageId */
@@ -169,6 +179,8 @@ export class SessionRuntime extends EventEmitter {
 		this.sessions = new Map();
 		/** 正在收摊的会话文件 → 等引擎真退出。同一条会话关了立刻重开要等它（同一把锁）。 */
 		this.draining = new Map();
+		/** 正在建的会话（规范路径 → promise）：并发恢复同一个路径时合并成一次创建（单写者）。 */
+		this.creating = new Map();
 	}
 
 	/** 发一条对外事件：统一盖 `sessionId` / `kind` / `processed_at`。 */
@@ -220,15 +232,54 @@ export class SessionRuntime extends EventEmitter {
 	 * @param {{ cwd: string, model?: string, sessionPath?: string, extraArgs?: string[] }} options
 	 *   sessionPath：要接管的旧会话文件（`session/load` 用）
 	 */
-	async createSession({ cwd, model, sessionPath, extraArgs = [] }) {
+	/**
+	 * 开 / 接管一条会话。**单写者**（复审 §5.2）：同一条会话（按规范路径）同时只能有一个引擎实例。
+	 * HTTP 的 `POST /sessions {sessionId}` 与 ACP 的 `session/load` 都走这里 ——
+	 * 并发恢复同一个路径时，后来的复用已在跑 / 正在建的实例，不会再起第二个引擎。
+	 */
+	async createSession(options) {
+		const { cwd, sessionPath } = options;
 		// cwd 不存在时引擎 spawn 会直接退出（ENOENT），以前会留下一个僵尸会话、
 		// 到第一次 prompt 才报「引擎已退出」—— 这里先拦，给个能读的错。
 		if (cwd && !existsSync(cwd)) {
 			throw new Error(`工作目录不存在：${cwd}`);
 		}
+		const key = sessionPath ? canonicalPath(sessionPath) : null;
+		if (key) {
+			const existing = this.#findBySessionFile(key);
+			if (existing) return { sessionId: existing.id, cwd: existing.cwd, sessionFile: existing.sessionFile, reused: true };
+			const inflight = this.creating.get(key);
+			if (inflight) return inflight;
+		}
+		const run = this.#spawnSession(options);
+		if (key) {
+			this.creating.set(key, run);
+			const clear = () => {
+				if (this.creating.get(key) === run) this.creating.delete(key);
+			};
+			run.then(clear, clear);
+		}
+		return run;
+	}
+
+	/** 已经在跑的实例里，有没有拿着这份会话文件的。 */
+	#findBySessionFile(key) {
+		for (const session of this.sessions.values()) {
+			if (session.sessionFile && canonicalPath(session.sessionFile) === key) return session;
+		}
+		return null;
+	}
+
+	async #spawnSession({ cwd, model, sessionPath, extraArgs = [] }) {
 		// 同一条会话刚被释放（空闲回收）又要重开：等上一代引擎真退出再起新的
 		const draining = sessionPath ? this.draining.get(sessionPath) : undefined;
 		if (draining) await draining;
+		// 等 drain 的这段时间里可能已经有人把实例建好了（并发恢复）
+		const key = sessionPath ? canonicalPath(sessionPath) : null;
+		if (key) {
+			const existing = this.#findBySessionFile(key);
+			if (existing) return { sessionId: existing.id, cwd: existing.cwd, sessionFile: existing.sessionFile, reused: true };
+		}
 		const provisional = randomUUID();
 		const args = [
 			...this.baseArgs,
