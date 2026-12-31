@@ -51,7 +51,14 @@ import { WebSocketServer } from "ws";
 const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
-import { appendSessionInfo, deleteSession, findSession, listSessions, normalizeCwd } from "./runtime/session-store.js";
+import {
+	appendSessionInfo,
+	deleteSession,
+	findSession,
+	listSessions,
+	normalizeCwd,
+	readProjectedMessages,
+} from "./runtime/session-store.js";
 import { SessionRuntime } from "./runtime/session-runtime.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -118,6 +125,30 @@ runtime.on("event", (event) => {
 		}
 	}
 });
+
+/** 单条工具输出的上限：跟重放一致（64 KB 字符）。超了就截断并记个记号。 */
+const MESSAGE_OUTPUT_LIMIT = 64 * 1024;
+
+function truncateMessageOutput(message) {
+	if (!message || message.role !== "toolResult") return message;
+	const content = Array.isArray(message.content)
+		? message.content
+		: [{ type: "text", text: String(message.content ?? "") }];
+	let budget = MESSAGE_OUTPUT_LIMIT;
+	let truncated = false;
+	const next = content.map((block) => {
+		if (block?.type !== "text" || typeof block.text !== "string") return block;
+		if (block.text.length <= budget) {
+			budget -= block.text.length;
+			return block;
+		}
+		truncated = true;
+		const cut = `${block.text.slice(0, budget)}\n…（已截断，原长 ${block.text.length} 字符）`;
+		budget = 0;
+		return { ...block, text: cut };
+	});
+	return truncated ? { ...message, content: next, truncated: true } : message;
+}
 
 function json(res, status, body) {
 	const text = JSON.stringify(body);
@@ -276,6 +307,29 @@ const server = createServer(async (req, res) => {
 			const status = runtime.sessionStatus(id);
 			if (status === null) return json(res, 404, { error: `这个会话不在本进程里跑：${id}` });
 			return json(res, 200, { sessionId: id, status });
+		}
+
+		// 历史翻页：`session/load` 只重放最近 200 条，更早的从这里取。
+		// `before` 是投影里的下标（响应里的 `before` 可以直接当下一次的 `before`），
+		// 不给就是最后一页。单条工具输出截断到 64 KB。
+		if (action === "messages" && req.method === "GET") {
+			const found = findSession(id);
+			if (!found?.path) return json(res, 404, { error: `找不到会话：${id}` });
+			const rawLimit = Number(url.searchParams.get("limit") ?? 100);
+			const limit = Math.min(500, Math.max(1, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 100));
+			const { messages, total } = readProjectedMessages(found.path);
+			const rawBefore = url.searchParams.get("before");
+			const parsedBefore = rawBefore === null ? total : Number(rawBefore);
+			const before = Number.isFinite(parsedBefore) ? Math.max(0, Math.min(total, Math.floor(parsedBefore))) : total;
+			const start = Math.max(0, before - limit);
+			const page = messages.slice(start, before).map((message) => truncateMessageOutput(message));
+			return json(res, 200, {
+				sessionId: id,
+				messages: page,
+				total,
+				before: start,
+				nextBefore: start > 0 ? start : null,
+			});
 		}
 
 		if (action === "cancel" && req.method === "POST") {
