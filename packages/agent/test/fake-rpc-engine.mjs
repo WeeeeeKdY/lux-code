@@ -257,3 +257,15 @@ rl.on("line", (line) => {
 	}
 	reply(record.id, record.type, {});
 });
+
+// 退出延迟：默认立刻退；FAKE_RPC_EXIT_MS>0 时收摊慢一点，
+// 好让「空闲释放后立刻重开同一会话」的竞态真能发生（回归 #8）。
+const exitDelayMs = Number(process.env.FAKE_RPC_EXIT_MS ?? 0);
+if (exitDelayMs > 0) {
+	process.on("SIGTERM", () => {
+		setTimeout(() => process.exit(0), exitDelayMs);
+	});
+	process.on("SIGINT", () => {
+		setTimeout(() => process.exit(0), exitDelayMs);
+	});
+}

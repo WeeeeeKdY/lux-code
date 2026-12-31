@@ -167,7 +167,30 @@ async function readBody(req) {
 	}
 }
 
-const server = createServer(async (req, res) => {
+/**
+ * HTTP 错误边界：路由里任何未捕获的异常都不能把进程带走（以前 POST /sessions 传不存在的
+ * cwd 会让未处理的拒绝直接退出整个 serve）。按错误类型给 400 / 409 / 500。
+ */
+function errorStatus(error) {
+	if (error?.name === "SessionBusyError") return 409;
+	const message = error instanceof Error ? error.message : String(error);
+	if (/不存在|无效|缺 /.test(message)) return 400;
+	return 500;
+}
+
+const server = createServer((req, res) => {
+	void handleRequest(req, res).catch((error) => {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error(`[lux serve] ${req.method} ${req.url} 失败：${message}`);
+		try {
+			json(res, errorStatus(error), { error: message });
+		} catch {
+			/* 响应可能已经发出去了 */
+		}
+	});
+});
+
+async function handleRequest(req, res) {
 	const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 	const parts = url.pathname.split("/").filter(Boolean);
 
@@ -256,11 +279,14 @@ const server = createServer(async (req, res) => {
 			if (!subscribers.has(id)) subscribers.set(id, new Set());
 			subscribers.get(id).add(res);
 			runtime.addViewer(id, res);
+			// SSE 订阅者走 HTTP 渠道（P0-02）：浏览器刷新后它能接管压在 runtime 里的审批
+			runtime.setPermissionChannel(id, res, "http");
 			const keepalive = setInterval(() => res.write(": ping\n\n"), 15_000);
 			req.on("close", () => {
 				clearInterval(keepalive);
 				subscribers.get(id)?.delete(res);
 				runtime.removeViewer(id, res);
+				runtime.clearPermissionChannel(id, res);
 			});
 			return;
 		}
@@ -347,6 +373,7 @@ const server = createServer(async (req, res) => {
 			}
 			const handled = runtime.respondPermission(id, body.requestId, body.confirmed === true, {
 				always: body.always === true,
+				via: "http",
 			});
 			// 已经超时/已经被回答过：409，让调用方知道这一条没生效
 			return json(res, handled ? 200 : 409, handled ? { ok: true } : { error: "没有这条待审批" });
@@ -372,7 +399,7 @@ const server = createServer(async (req, res) => {
 	}
 
 	return json(res, 404, { error: "not found" });
-});
+}
 
 // ACP over WebSocket：只接 /acp，别的升级请求直接掐掉
 server.on("upgrade", (req, socket, head) => {

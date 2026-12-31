@@ -302,6 +302,7 @@ export function createAcpAgent({ runtime, version }) {
 		const { sessionId } = created;
 		subscribed.add(sessionId);
 		runtime.addViewer(sessionId, viewerOwner);
+		runtime.setPermissionChannel(sessionId, viewerOwner, permissionMode);
 		const state = await modelState(sessionId);
 		return { sessionId, ...modelFields(state) };
 	});
@@ -347,18 +348,19 @@ export function createAcpAgent({ runtime, version }) {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
 		runtime.addViewer(sessionId, viewerOwner);
+		runtime.setPermissionChannel(sessionId, viewerOwner, permissionMode);
 		// 重放历史：按 ACP 约定用 session/update 把对话给客户端铺一遍。
 		// 只铺最近 limit 条（`_meta.lux.limit`，默认 200）；更早的要用 HTTP 翻页。
 		const requested = Number(params?._meta?.lux?.limit);
 		const limit = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : DEFAULT_REPLAY_LIMIT;
-		const { messages, total } = await runtime.messages(sessionId, { limit });
+		const { messages, total, boundary } = await runtime.messages(sessionId, { limit });
 		for (const update of toReplayUpdates(messages)) {
 			if (!connection) break;
 			await connection.client.notify(methods.client.session.update, { sessionId, update }).catch(() => {});
 		}
 		const models = await modelState(sessionId);
-		// 快照边界：重放完到这里的 seq，之后 >= 它的事件才是「重放之后」的
-		const boundary = runtime.sessionSeq(sessionId);
+		// 快照边界跟着快照走（runtime.messages 在同一时点取的）：
+		// > boundary.seq 的才是「快照之后」的事件，客户端据此缓冲/补发。
 		return {
 			...modelFields(models),
 			...(boundary
@@ -379,6 +381,7 @@ export function createAcpAgent({ runtime, version }) {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
 		runtime.addViewer(sessionId, viewerOwner);
+		runtime.setPermissionChannel(sessionId, viewerOwner, permissionMode);
 		const models = await modelState(sessionId);
 		const boundary = runtime.sessionSeq(sessionId);
 		return { ...modelFields(models), ...(boundary ? { _meta: { lux: boundary } } : {}) };
@@ -452,6 +455,7 @@ export function createAcpAgent({ runtime, version }) {
 	app.onRequest(methods.agent.session.delete, async ({ params }) => {
 		subscribed.delete(params.sessionId);
 		runtime.removeViewer(params.sessionId, viewerOwner);
+		runtime.clearPermissionChannel(params.sessionId, viewerOwner);
 		const found = findSession(params.sessionId);
 		if (!found) throw RequestError.sessionNotFound(params.sessionId);
 		// 别的进程正在用这个会话：不能删
@@ -490,6 +494,10 @@ export function createAcpAgent({ runtime, version }) {
 		// 只推本连接订阅了的会话（P0-01）
 		if (!connection || !subscribed.has(event.sessionId)) return;
 		if (event.type === "permission_request") {
+			// 归属（P0-02）：一个会话可能同时有 Web（http 渠道）和 ACP 连接订阅着。
+			// 只有被认定的那个渠道能答 —— 别的连接连问都不问，避免它一句 deny 把请求结束掉。
+			const owner = runtime.permissionOwner(event.sessionId, event.requestId);
+			if (owner !== viewerOwner) return;
 			void askClientPermission(event);
 			return;
 		}
@@ -546,7 +554,7 @@ export function createAcpAgent({ runtime, version }) {
 				options: PERMISSION_OPTIONS,
 			});
 			const { confirmed, always } = permissionVerdict(result);
-			runtime.respondPermission(event.sessionId, event.requestId, confirmed, { always });
+			runtime.respondPermission(event.sessionId, event.requestId, confirmed, { always, via: viewerOwner });
 		} catch {
 			// 连接断了：不在这里判拒绝，交给 runtime 的 120s 超时（或另一个应答者）
 		}
@@ -562,7 +570,10 @@ export function createAcpAgent({ runtime, version }) {
 				connection_?.closed?.then?.(() => {
 					runtime.off("event", onRuntimeEvent);
 					// 这个连接看过的会话：摘掉看客身份（没人看了才会被空闲释放）
-					for (const sessionId of subscribed) runtime.removeViewer(sessionId, viewerOwner);
+					for (const sessionId of subscribed) {
+						runtime.removeViewer(sessionId, viewerOwner);
+						runtime.clearPermissionChannel(sessionId, viewerOwner);
+					}
 					subscribed.clear();
 					if (connection === connection_) connection = null;
 				});

@@ -166,10 +166,15 @@ export class SessionRuntime extends EventEmitter {
 		this.epoch = randomUUID();
 		/** @type {Map<string, Session>} */
 		this.sessions = new Map();
+		/** 正在收摊的会话文件 → 等引擎真退出。同一条会话关了立刻重开要等它（同一把锁）。 */
+		this.draining = new Map();
 	}
 
 	/** 发一条对外事件：统一盖 `sessionId` / `kind` / `processed_at`。 */
 	#emit(session, event) {
+		// 旧一代的残响：会话被释放后同一条已被重新 load（新实例），旧引擎还没死透时
+		// 吐出来的事件不能混进新一代的流里（还会带着从头开始的 seq）。
+		if (this.sessions.get(session.id) !== session) return;
 		session.seq += 1;
 		// turn 内的事件都盖同一个 spanId：客户端排队发第二条时，能把「A 的剩余输出」
 		// 和「B 的开始」分开（P1-04）。
@@ -218,6 +223,9 @@ export class SessionRuntime extends EventEmitter {
 		if (cwd && !existsSync(cwd)) {
 			throw new Error(`工作目录不存在：${cwd}`);
 		}
+		// 同一条会话刚被释放（空闲回收）又要重开：等上一代引擎真退出再起新的
+		const draining = sessionPath ? this.draining.get(sessionPath) : undefined;
+		if (draining) await draining;
 		const provisional = randomUUID();
 		const args = [
 			...this.baseArgs,
@@ -248,8 +256,10 @@ export class SessionRuntime extends EventEmitter {
 			spanId: null,
 			/** 同一次 turn 里等待 turn_done 的回调 */
 			onSettled: null,
-			/** 还没回话的审批：requestId → { timer, rule, title, message, at } */
+			/** 还没回话的审批：requestId → { timer, rule, title, message, at, channel } */
 			pendingPermissions: new Map(),
+			/** 订阅着的连接各自声明的审批渠道：owner → "acp" | "http"（P0-02 混合连接归属） */
+			permissionChannels: new Map(),
 			/** 最近一次真实动作（tool_start / prompt）；没动过就是 null */
 			lastAction: null,
 			/** 本 turn 已经报过的模型错误（引擎重试会重复报同一条） */
@@ -332,13 +342,20 @@ export class SessionRuntime extends EventEmitter {
 		});
 		client.on("stderr", (text) => this.#emit(session, { type: "stderr", text }));
 		client.on("exit", ({ code, signal }) => {
-			releaseSessionLock(session.sessionFile);
+			// 这条会话还是 map 里那一个吗？空闲释放后同一条会话可能已经被重新 load
+			// （同 id、新实例、新引擎）—— 旧引擎的 exit 不能删新实例，也不能放掉它的锁。
+			const owned = this.sessions.get(session.id) === session;
 			for (const { timer } of session.pendingPermissions.values()) clearTimeout(timer);
 			session.pendingPermissions.clear();
 			const settle = session.onSettled;
 			session.onSettled = null;
 			settle?.(signal ? "cancelled" : "end_turn");
-			this.sessions.delete(session.id);
+			if (!owned) return; // 新一代接管了：不发 turn_done / status / exit，别打扰它
+			if (session.idleTimer) {
+				clearTimeout(session.idleTimer);
+				session.idleTimer = null;
+			}
+			releaseSessionLock(session.sessionFile);
 			const stopReason = signal ? "cancelled" : "end_turn";
 			this.#emit(session, {
 				type: "turn_done",
@@ -350,6 +367,8 @@ export class SessionRuntime extends EventEmitter {
 			this.#setStatus(session, code === 0 ? SESSION_STATUS.COMPLETED : SESSION_STATUS.FAILED, {
 				reason: signal ? `signal:${signal}` : `exit:${code}`,
 			});
+			// 先发完终态再摘（#emit 会核对实例身份）
+			this.sessions.delete(session.id);
 			this.emit("exit", { sessionId: session.id, code, signal });
 		});
 
@@ -497,17 +516,23 @@ export class SessionRuntime extends EventEmitter {
 	 * 没有文件（内存会话 / 文件还没落盘）才退回引擎的 `get_messages`。
 	 * `limit` 只取最后 N 条；返回 `{ messages, total }`，total 是投影里的总条数。
 	 */
+	/**
+	 * 读会话历史快照，**同时**带回这一份快照覆盖到的序号边界。
+	 * 边界必须和读快照同一时点：以前调用方重放完再取 seq，中间到的事件会被算进边界
+	 * 但不在快照里 —— 客户端以为覆盖到了，其实漏了（P0-03）。
+	 */
 	async messages(sessionId, { limit } = {}) {
 		const session = this.sessions.get(sessionId);
 		if (!session) throw new Error(`没有这个会话：${sessionId}`);
 		if (session.sessionFile) {
+			// 同步读 + 紧接着取边界：中间没有 await，不会有事件插进来
 			const { messages, total } = readProjectedMessages(session.sessionFile, { limit });
-			return { messages, total };
+			return { messages, total, boundary: { epoch: this.epoch, seq: session.seq } };
 		}
 		const data = await session.client.request("get_messages", {});
 		const all = Array.isArray(data?.messages) ? data.messages : [];
 		const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
-		return { messages, total: all.length };
+		return { messages, total: all.length, boundary: { epoch: this.epoch, seq: session.seq } };
 	}
 
 	/**
@@ -587,10 +612,51 @@ export class SessionRuntime extends EventEmitter {
 	 * `always: true` 表示「本次会话都允许」：记住这条规则，之后同规则的请求直接放行。
 	 * @returns {boolean} 是否真有一条待审批（重复回答/超时后再答返回 false）
 	 */
-	respondPermission(sessionId, requestId, confirmed, { always = false } = {}) {
+	/** 连接声明自己这条会话走什么审批渠道（"acp" = 走 session/request_permission，其它走 HTTP）。 */
+	setPermissionChannel(sessionId, owner, mode) {
+		this.sessions.get(sessionId)?.permissionChannels.set(owner, mode);
+	}
+
+	/** 连接走了/退订：把它的渠道摘掉（摘完请求就能被 HTTP 或别的连接接管）。 */
+	clearPermissionChannel(sessionId, owner) {
+		this.sessions.get(sessionId)?.permissionChannels.delete(owner);
+	}
+
+	/**
+	 * 这条审批请求归谁答（P0-02 混合连接归属）。
+	 * 只要有连接声明了 http 渠道，就归 http —— Web 刷新后还能接管；
+	 * 否则归第一个订阅着的 ACP 连接；没人在线时归 http（留待应答或 120s 超时兜底）。
+	 * 第一次问的时候把归属钉在这条请求上，之后不因为连接变化而漂移。
+	 */
+	permissionOwner(sessionId, requestId) {
+		const session = this.sessions.get(sessionId);
+		if (!session) return null;
+		let owner = null;
+		for (const [id, mode] of session.permissionChannels) {
+			if (mode === "http") {
+				owner = "http";
+				break;
+			}
+			if (owner === null) owner = id;
+		}
+		if (owner === null) owner = "http";
+		const pending = requestId ? session.pendingPermissions.get(requestId) : undefined;
+		if (pending) {
+			if (pending.channel === undefined) pending.channel = owner;
+			return pending.channel;
+		}
+		return owner;
+	}
+
+	respondPermission(sessionId, requestId, confirmed, { always = false, via } = {}) {
 		const session = this.sessions.get(sessionId);
 		if (!session) return false;
 		const pending = session.pendingPermissions.get(requestId);
+		// 归属校验（P0-02）：只有被认定的那个渠道能答；旁观连接回 deny 也不能结束请求。
+		if (pending && via !== undefined) {
+			const owner = this.permissionOwner(sessionId, requestId);
+			if (owner !== via && !(via === "http" && !session.permissionChannels.has(owner))) return false;
+		}
 		const handled = this.#answerPermission(session, requestId, confirmed === true, false);
 		if (handled && confirmed === true && always && pending?.rule) {
 			session.allowedRules.add(pending.rule);
@@ -660,6 +726,22 @@ export class SessionRuntime extends EventEmitter {
 		session.pendingPermissions.clear();
 		this.sessions.delete(sessionId);
 		releaseSessionLock(session.sessionFile);
+		// 记下「这条会话还在收摊」：紧跟着重开要等引擎真的退出，别让两个引擎同时写一个文件
+		const file = session.sessionFile;
+		if (file) {
+			const drain = new Promise((resolve) => {
+				const timer = setTimeout(resolve, 2_000);
+				timer.unref?.();
+				session.client.once("exit", () => {
+					clearTimeout(timer);
+					resolve();
+				});
+			});
+			this.draining.set(file, drain);
+			void drain.then(() => {
+				if (this.draining.get(file) === drain) this.draining.delete(file);
+			});
+		}
 		session.client.close();
 	}
 
