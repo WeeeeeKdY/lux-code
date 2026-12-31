@@ -57,6 +57,9 @@ const pendingConfirms = new Map();
 
 /** 会话里攒下来的消息（供 get_messages 返回） */
 const messages = [];
+/** abort 到达时置位（慢流里用它提前结束 turn） */
+let abortedEarly = false;
+const slowMs = Number(process.env.FAKE_RPC_SLOW_MS ?? 0);
 
 /** 假模型表：两个 provider，验证 ACP 那边要用 provider/id 编码。 */
 const MODELS = [
@@ -111,7 +114,15 @@ async function streamTurn(promptText) {
 		}
 	}
 
+	// slowMs（FAKE_RPC_SLOW_MS）：每个 delta 之间等这么久（测「跑一半取消」）
+	abortedEarly = false;
 	emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello " } });
+	if (slowMs > 0) await new Promise((resolve) => setTimeout(resolve, slowMs));
+	if (abortedEarly) {
+		emit({ type: "turn_end" });
+		emit({ type: "agent_settled", aborted: true });
+		return;
+	}
 	emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "world" } });
 	emit({ type: "tool_execution_start", toolCallId: "call_1", toolName: "bash", args: { command: "echo hi" } });
 	emit({
@@ -236,6 +247,11 @@ rl.on("line", (line) => {
 	}
 	if (record.type === "abort") {
 		reply(record.id, "abort", {});
+		if (slowMs > 0 && !abortedEarly) {
+			// 慢流里被取消：交给 streamTurn 自己收尾（否则 agent_settled 会发两次）
+			abortedEarly = true;
+			return;
+		}
 		setTimeout(() => emit({ type: "agent_settled", aborted: true }), 5);
 		return;
 	}
