@@ -49,6 +49,12 @@ const MAX_PROMPT_IDS = 200;
 
 const PERMISSION_TIMEOUT_MS = Number(process.env.LUX_PERMISSION_TIMEOUT_MS ?? 120_000);
 
+/**
+ * 没人订阅（没有 ACP 连接 / SSE 订阅）且空闲这么久之后，把会话释放掉。
+ * 不能「断开就释放」：页面刷新后要能重连回同一条会话（待审批、跑的 turn 都还在）。
+ */
+const SESSION_IDLE_MS = Number(process.env.LUX_SESSION_IDLE_MS ?? 60_000);
+
 /** 从 confirm 的标题里取规则 id（`需要确认（write-outside）`）。取不到就是 null。 */
 function permissionRule(title) {
 	const match = /[（(]([a-z0-9][a-z0-9-]*)[）)]\s*$/.exec(String(title ?? ""));
@@ -250,6 +256,10 @@ export class SessionRuntime extends EventEmitter {
 			lastErrorMessage: null,
 			/** 这条会话的事件序号：每发一条对外事件 +1（P0-03） */
 			seq: 0,
+			/** 看着这条会话的人（ACP 连接 / SSE 订阅者）；空集 + 空闲 → 会被释放 */
+			viewers: new Set(),
+			/** 空闲释放的定时器 */
+			idleTimer: null,
 			/** 本次会话已经放行过的规则 id（allow_always） */
 			allowedRules: new Set(),
 			/**
@@ -606,9 +616,46 @@ export class SessionRuntime extends EventEmitter {
 		return true;
 	}
 
+	/** 有人开始看这条会话（ACP 连接 load/resume/new、HTTP SSE 订阅）—— 取消空闲释放。 */
+	addViewer(sessionId, owner) {
+		const session = this.sessions.get(sessionId);
+		if (!session) return;
+		session.viewers.add(owner);
+		if (session.idleTimer) {
+			clearTimeout(session.idleTimer);
+			session.idleTimer = null;
+		}
+	}
+
+	/** 看的人走了：没人看了就安排空闲释放（不立刻释放 —— 刷新要能重连回来）。 */
+	removeViewer(sessionId, owner) {
+		const session = this.sessions.get(sessionId);
+		if (!session) return;
+		session.viewers.delete(owner);
+		if (session.viewers.size === 0) this.#scheduleIdleDispose(session);
+	}
+
+	#scheduleIdleDispose(session) {
+		if (session.idleTimer) return;
+		const timer = setTimeout(() => {
+			session.idleTimer = null;
+			if (!this.sessions.has(session.id)) return;
+			// 有人在看 / 正在跑 turn / 有待审批 → 先不释放，稍后再看
+			if (session.viewers.size > 0 || session.busy || session.pendingPermissions.size > 0) {
+				if (session.viewers.size === 0) this.#scheduleIdleDispose(session);
+				return;
+			}
+			this.disposeSession(session.id);
+			this.emit("released", { sessionId: session.id });
+		}, SESSION_IDLE_MS);
+		timer.unref?.();
+		session.idleTimer = timer;
+	}
+
 	disposeSession(sessionId) {
 		const session = this.sessions.get(sessionId);
 		if (!session) return;
+		if (session.idleTimer) clearTimeout(session.idleTimer);
 		for (const { timer } of session.pendingPermissions.values()) clearTimeout(timer);
 		session.pendingPermissions.clear();
 		this.sessions.delete(sessionId);

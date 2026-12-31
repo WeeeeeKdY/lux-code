@@ -200,6 +200,8 @@ export function createAcpAgent({ runtime, version }) {
 	 * 不滤的话 A 的正文和审批会串到没开过这条会话的连接（P0-01）。
 	 */
 	const subscribed = new Set();
+	/** 这个连接在 runtime 里的「看客」身份（断开时要摘掉，没人看才会被空闲释放） */
+	const viewerOwner = { kind: "acp" };
 	/**
 	 * 审批交给谁：
 	 *   "acp"  （默认）用 ACP 的 session/request_permission 问这个连接 —— Zed 这类客户端
@@ -299,6 +301,7 @@ export function createAcpAgent({ runtime, version }) {
 		}
 		const { sessionId } = created;
 		subscribed.add(sessionId);
+		runtime.addViewer(sessionId, viewerOwner);
 		const state = await modelState(sessionId);
 		return { sessionId, ...modelFields(state) };
 	});
@@ -343,6 +346,7 @@ export function createAcpAgent({ runtime, version }) {
 	app.onRequest(methods.agent.session.load, async ({ params }) => {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
+		runtime.addViewer(sessionId, viewerOwner);
 		// 重放历史：按 ACP 约定用 session/update 把对话给客户端铺一遍。
 		// 只铺最近 limit 条（`_meta.lux.limit`，默认 200）；更早的要用 HTTP 翻页。
 		const requested = Number(params?._meta?.lux?.limit);
@@ -374,6 +378,7 @@ export function createAcpAgent({ runtime, version }) {
 	app.onRequest(methods.agent.session.resume, async ({ params }) => {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
+		runtime.addViewer(sessionId, viewerOwner);
 		const models = await modelState(sessionId);
 		const boundary = runtime.sessionSeq(sessionId);
 		return { ...modelFields(models), ...(boundary ? { _meta: { lux: boundary } } : {}) };
@@ -446,6 +451,7 @@ export function createAcpAgent({ runtime, version }) {
 
 	app.onRequest(methods.agent.session.delete, async ({ params }) => {
 		subscribed.delete(params.sessionId);
+		runtime.removeViewer(params.sessionId, viewerOwner);
 		const found = findSession(params.sessionId);
 		if (!found) throw RequestError.sessionNotFound(params.sessionId);
 		// 别的进程正在用这个会话：不能删
@@ -555,6 +561,8 @@ export function createAcpAgent({ runtime, version }) {
 			try {
 				connection_?.closed?.then?.(() => {
 					runtime.off("event", onRuntimeEvent);
+					// 这个连接看过的会话：摘掉看客身份（没人看了才会被空闲释放）
+					for (const sessionId of subscribed) runtime.removeViewer(sessionId, viewerOwner);
 					subscribed.clear();
 					if (connection === connection_) connection = null;
 				});

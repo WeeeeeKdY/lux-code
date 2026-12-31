@@ -255,10 +255,12 @@ const server = createServer(async (req, res) => {
 			res.write(": connected\n\n");
 			if (!subscribers.has(id)) subscribers.set(id, new Set());
 			subscribers.get(id).add(res);
+			runtime.addViewer(id, res);
 			const keepalive = setInterval(() => res.write(": ping\n\n"), 15_000);
 			req.on("close", () => {
 				clearInterval(keepalive);
 				subscribers.get(id)?.delete(res);
+				runtime.removeViewer(id, res);
 			});
 			return;
 		}
