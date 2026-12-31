@@ -16,6 +16,18 @@ import { WebSocket } from "ws";
 import { client, methods, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import { createWebSocketStream } from "@agentclientprotocol/sdk/experimental/ws-client";
 
+
+// 授权（P0-05 复审 §5.2）：除了 /health 与 /auth/*，一律要有效凭证。
+// 测试里用一份固定的：serve 起的时候用 LUX_SERVE_TOKEN 钉住它，客户端这边自动带上。
+const TOKEN = "test-token";
+const realFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (input, init = {}) => {
+	// 注意别把 Headers 实例展开成普通对象（展开会得到 {}，连 content-type 一起丢）
+	const headers = new Headers(init.headers ?? {});
+	headers.set("authorization", `Bearer ${TOKEN}`);
+	return realFetch(input, { ...init, headers });
+};
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serveBin = path.join(here, "..", "bin", "lux-serve.js");
 const fakeEngine = path.join(here, "fake-rpc-engine.mjs");
@@ -38,6 +50,7 @@ const child = spawn(process.execPath, [serveBin, "--port", String(port)], {
 	env: {
 		...process.env,
 		LUX_SERVE_ENGINE: fakeEngine,
+		LUX_SERVE_TOKEN: TOKEN,
 		LUX_CODING_AGENT_DIR: mkdtempSync(path.join(tmpdir(), "lux-release-")),
 		LUX_SESSION_IDLE_MS: "300",
 	},
@@ -64,7 +77,7 @@ try {
 
 	let sessionId;
 	const app = client({ name: "release-e2e" });
-	await app.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctx) => {
+	await app.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket }), async (ctx) => {
 		await ctx.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
 		sessionId = (await ctx.request(methods.agent.session.new, { cwd: here, mcpServers: [] })).sessionId;
 		await ctx.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: "text", text: "hi" }] });

@@ -178,7 +178,9 @@ let auth = null;
 const server = createServer((req, res) => {
 	void handleRequest(req, res).catch((error) => {
 		const message = error instanceof Error ? error.message : String(error);
-		console.error(`[lux serve] ${req.method} ${req.url} 失败：${message}`);
+		// 只记路径：查询串里可能有 ?token=，不能落进日志
+		const pathname = String(req.url ?? "").split("?")[0];
+		console.error(`[lux serve] ${req.method} ${pathname} 失败：${message}`);
 		try {
 			json(res, errorStatus(error), { error: message });
 		} catch {
@@ -455,6 +457,8 @@ function writeServeInfo(actualPort) {
 				port: actualPort,
 				url: `http://${host}:${actualPort}`,
 				acpUrl: `ws://${host}:${actualPort}/acp`,
+				// 本机客户端的凭证（文件 0600）：CLI / ACP / TUI 读它来带 Authorization
+				token: auth?.token,
 				startedAt: new Date().toISOString(),
 				version: pkg.version,
 			}),

@@ -9,7 +9,7 @@
  */
 
 import path from "node:path";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
@@ -31,10 +31,17 @@ function check(name, fn) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const agentDir = mkdtempSync(path.join(tmpdir(), "lux-auth-"));
+/** 本机客户端的凭证：用 LUX_SERVE_TOKEN 钉住，省得每次去读 serve.json */
+const serveToken = "auth-e2e-local-token";
 const port = 19700 + (process.pid % 1500);
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, [serveBin, "--port", String(port)], {
-	env: { ...process.env, LUX_CODING_AGENT_DIR: mkdtempSync(path.join(tmpdir(), "lux-auth-")) },
+	env: {
+		...process.env,
+		LUX_CODING_AGENT_DIR: agentDir,
+		LUX_SERVE_TOKEN: serveToken,
+	},
 	stdio: ["ignore", "pipe", "pipe"],
 });
 child.stderr.on("data", (chunk) => process.stderr.write(chunk));
@@ -71,12 +78,52 @@ function rawRequest(pathname, { method = "GET", headers = {}, body = null } = {}
 try {
 	await waitForHealth();
 
-	// ── 1) 本机进程（没有 Origin）照旧放行 ──
-	console.log("① 本机进程（无 Origin）照旧可用");
+	// ── 1) 凭证是身份认证，不是「没有 Origin 就免检」（复审 §5.2）──
+	console.log("① 身份认证：没有 Origin 也得带凭证");
 	{
-		const res = await fetch(`${base}/activity`);
-		check("GET /activity（无 Origin）→ 200", () => {
-			if (res.status !== 200) throw new Error(`状态 ${res.status}`);
+		// 浏览器同源 GET/HEAD 本来就不带 Origin —— 这条就是复审指出的洞
+		const noOriginNoToken = await fetch(`${base}/activity`);
+		check("没有 Origin 也没有 token 读 /activity → 401（不能靠缺 Origin 免检）", () => {
+			if (noOriginNoToken.status !== 401) throw new Error(`状态 ${noOriginNoToken.status}`);
+		});
+
+		// 本机客户端走「受保护的本地通道」：serve.json（0600）里的 token
+		const serveInfo = JSON.parse(readFileSync(path.join(agentDir, "serve.json"), "utf-8"));
+		check("serve.json 里带本机凭证（文件 0600）", () => {
+			if (typeof serveInfo?.token !== "string" || serveInfo.token.length < 16) {
+				throw new Error(`token=${serveInfo?.token}`);
+			}
+			const mode = statSync(path.join(agentDir, "serve.json")).mode & 0o777;
+			if (mode !== 0o600) throw new Error(`权限 ${mode.toString(8)}`);
+		});
+
+		const local = await fetch(`${base}/activity`, {
+			headers: { authorization: `Bearer ${serveInfo.token}` },
+		});
+		check("本机客户端带上 serve.json 的 token → 200", () => {
+			if (local.status !== 200) throw new Error(`状态 ${local.status}`);
+		});
+		const localWs = await new Promise((resolve) => {
+			const ws = new WebSocket(`ws://127.0.0.1:${port}/acp?token=${serveInfo.token}`);
+			ws.on("open", () => {
+				ws.close();
+				resolve("open");
+			});
+			ws.on("error", () => resolve("denied"));
+		});
+		check("本机客户端 WS 带 token → 连上", () => {
+			if (localWs !== "open") throw new Error("连不上");
+		});
+		const bareWs = await new Promise((resolve) => {
+			const ws = new WebSocket(`ws://127.0.0.1:${port}/acp`);
+			ws.on("open", () => {
+				ws.close();
+				resolve("open");
+			});
+			ws.on("error", () => resolve("denied"));
+		});
+		check("WS 没有 token → 被拒（无 Origin 也不行）", () => {
+			if (bareWs !== "denied") throw new Error("居然连上了");
 		});
 	}
 
@@ -200,14 +247,14 @@ try {
 			if (wsOk !== "open") throw new Error("连不上");
 		});
 		const wsLocal = await new Promise((resolve) => {
-			const ws = new WebSocket(`ws://127.0.0.1:${port}/acp`); // 本机进程：没有 Origin
+			const ws = new WebSocket(`ws://127.0.0.1:${port}/acp?token=${serveToken}`);
 			ws.on("open", () => {
 				ws.close();
 				resolve("open");
 			});
 			ws.on("error", () => resolve("denied"));
 		});
-		check("本机 ACP 客户端（无 Origin）WS 照旧 → 连上", () => {
+		check("本机 ACP 客户端带 serve.json 的 token → 连上", () => {
 			if (wsLocal !== "open") throw new Error("被拦了");
 		});
 	}

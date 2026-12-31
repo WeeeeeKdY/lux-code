@@ -18,6 +18,18 @@ import { WebSocket } from "ws";
 import { client, methods, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import { createWebSocketStream } from "@agentclientprotocol/sdk/experimental/ws-client";
 
+
+// 授权（P0-05 复审 §5.2）：除了 /health 与 /auth/*，一律要有效凭证。
+// 测试里用一份固定的：serve 起的时候用 LUX_SERVE_TOKEN 钉住它，客户端这边自动带上。
+const TOKEN = "test-token";
+const realFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (input, init = {}) => {
+	// 注意别把 Headers 实例展开成普通对象（展开会得到 {}，连 content-type 一起丢）
+	const headers = new Headers(init.headers ?? {});
+	headers.set("authorization", `Bearer ${TOKEN}`);
+	return realFetch(input, { ...init, headers });
+};
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serveBin = path.join(here, "..", "bin", "lux-serve.js");
 const fakeEngine = path.join(here, "fake-rpc-engine.mjs");
@@ -72,6 +84,7 @@ const child = spawn(process.execPath, [serveBin, "--port", String(port)], {
 	env: {
 		...process.env,
 		LUX_SERVE_ENGINE: fakeEngine,
+		LUX_SERVE_TOKEN: TOKEN,
 		LUX_CODING_AGENT_DIR: agentDir,
 		LUX_SESSION_IDLE_MS: "400",
 		FAKE_RPC_CONFIRM: "1",
@@ -116,7 +129,7 @@ async function openConn({ permissions, onPermission } = {}) {
 	let ctx = null;
 	const ready = new Promise((resolve, reject) => {
 		app
-			.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (c) => {
+			.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket }), async (c) => {
 				ctx = c;
 				got.init = await c.request(methods.agent.initialize, {
 					protocolVersion: PROTOCOL_VERSION,
@@ -326,7 +339,7 @@ try {
 		appC.onRequest(methods.client.session.requestPermission, () => ({
 			outcome: { outcome: "selected", optionId: "allow" },
 		}));
-		await appC.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxC) => {
+		await appC.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket }), async (ctxC) => {
 			await ctxC.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
 			const reloaded = await ctxC.request(methods.agent.session.load, {
 				sessionId: SESSION_ID,
@@ -361,7 +374,7 @@ try {
 		appD.onRequest(methods.client.session.requestPermission, () => ({
 			outcome: { outcome: "selected", optionId: "allow" },
 		}));
-		await appD.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxD) => {
+		await appD.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket }), async (ctxD) => {
 			await ctxD.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
 			const loaded = await ctxD.request(methods.agent.session.load, {
 				sessionId: SESSION_ID,
@@ -401,7 +414,7 @@ try {
 		appE.onRequest(methods.client.session.requestPermission, () => ({
 			outcome: { outcome: "selected", optionId: "allow" },
 		}));
-		await appE.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxE) => {
+		await appE.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp?token=${TOKEN}`, { WebSocket }), async (ctxE) => {
 			await ctxE.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
 			await ctxE.request(methods.agent.session.load, {
 				sessionId: SESSION_ID,
