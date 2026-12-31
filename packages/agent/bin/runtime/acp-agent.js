@@ -512,7 +512,8 @@ export function createAcpAgent({ runtime, version }) {
 					? {
 							_meta: {
 								lux: {
-									seq: event.seq,
+									// 可见流游标：只有 ACP 真的转发出去的事件才 +1
+									seq: event.streamSeq ?? event.seq,
 									epoch: event.epoch,
 									...(typeof event.spanId === "string" ? { spanId: event.spanId } : {}),
 								},

@@ -37,6 +37,7 @@ import { RpcClient } from "./rpc-client.js";
 import { claimSessionLock, releaseSessionLock, SessionBusyError } from "./session-lock.js";
 import { readProjectedMessages } from "./session-store.js";
 import {
+	ACP_VISIBLE_EVENTS,
 	SESSION_STATUS,
 	decorateEvent,
 	nextSessionStatus,
@@ -176,6 +177,7 @@ export class SessionRuntime extends EventEmitter {
 		// 吐出来的事件不能混进新一代的流里（还会带着从头开始的 seq）。
 		if (this.sessions.get(session.id) !== session) return;
 		session.seq += 1;
+		if (ACP_VISIBLE_EVENTS.has(event.type)) session.streamSeq += 1;
 		// turn 内的事件都盖同一个 spanId：客户端排队发第二条时，能把「A 的剩余输出」
 		// 和「B 的开始」分开（P1-04）。
 		const spanId = event.spanId ?? (TURN_SCOPED_EVENTS.has(event.type) ? session.spanId : undefined);
@@ -183,14 +185,15 @@ export class SessionRuntime extends EventEmitter {
 			...decorateEvent(event, session.id),
 			...(spanId ? { spanId } : {}),
 			seq: session.seq,
-			epoch: this.epoch,
+			streamSeq: session.streamSeq,
+			epoch: session.epoch,
 		});
 	}
 
 	/** 这条会话当前的序号（快照边界：`session/load` 的响应里带它） */
 	sessionSeq(sessionId) {
 		const session = this.sessions.get(sessionId);
-		return session ? { epoch: this.epoch, seq: session.seq } : null;
+		return session ? { epoch: session.epoch, seq: session.streamSeq } : null;
 	}
 
 	/**
@@ -264,8 +267,19 @@ export class SessionRuntime extends EventEmitter {
 			lastAction: null,
 			/** 本 turn 已经报过的模型错误（引擎重试会重复报同一条） */
 			lastErrorMessage: null,
-			/** 这条会话的事件序号：每发一条对外事件 +1（P0-03） */
+			/** 这条会话的事件序号：每发一条对外事件 +1（P0-03，HTTP/SSE 用） */
 			seq: 0,
+			/**
+			 * 可见流游标：只有 ACP 会转发的那几种事件才 +1 —— 客户端的流里不该有断层。
+			 * 内部 seq 中间夹着的 session_status / turn_start 之类 ACP 根本收不到。
+			 */
+			streamSeq: 0,
+			/**
+			 * 这一次装载的代号（每个 session 实例一个）：空闲释放后重新 load 同一条会话
+			 * 是**新实例**，代号跟着换 —— 客户端据此知道「游标又从头开始了」，
+			 * 而 runtime 级的 epoch 在同一次进程里不会变（复审 §5.1 指出的 17 → 1）。
+			 */
+			epoch: randomUUID(),
 			/** 看着这条会话的人（ACP 连接 / SSE 订阅者）；空集 + 空闲 → 会被释放 */
 			viewers: new Set(),
 			/** 空闲释放的定时器 */
@@ -527,12 +541,12 @@ export class SessionRuntime extends EventEmitter {
 		if (session.sessionFile) {
 			// 同步读 + 紧接着取边界：中间没有 await，不会有事件插进来
 			const { messages, total } = readProjectedMessages(session.sessionFile, { limit });
-			return { messages, total, boundary: { epoch: this.epoch, seq: session.seq } };
+			return { messages, total, boundary: { epoch: session.epoch, seq: session.streamSeq } };
 		}
 		const data = await session.client.request("get_messages", {});
 		const all = Array.isArray(data?.messages) ? data.messages : [];
 		const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
-		return { messages, total: all.length, boundary: { epoch: this.epoch, seq: session.seq } };
+		return { messages, total: all.length, boundary: { epoch: session.epoch, seq: session.streamSeq } };
 	}
 
 	/**
