@@ -38,10 +38,10 @@
  */
 
 import "./ensure-dist.js";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNodeHttpHandler, createNodeWebSocketUpgradeHandler } from "@agentclientprotocol/sdk/experimental/node";
 import { AcpServer } from "@agentclientprotocol/sdk/experimental/server";
@@ -66,11 +66,56 @@ function argValue(flag) {
 const port = Number(argValue("--port") ?? process.env.LUX_SERVE_PORT ?? 8790);
 const host = argValue("--host") ?? process.env.LUX_SERVE_HOST ?? "127.0.0.1";
 
+/**
+ * Web 客户端页面（T03/lux-web 的 dist）从哪儿发：
+ * `--web <dir>` → `LUX_SERVE_WEB_DIR` → `<agentDir>/web`。
+ * 目录不存在就是「没有页面」，不影响服务（现在的形态还没到必须装页面的阶段）。
+ * 每次请求都重新判断一下 —— 这样 `lux web` 把 dist 摆进去之后不用重启 serve。
+ */
+function webDir() {
+	const explicit = argValue("--web") ?? process.env.LUX_SERVE_WEB_DIR;
+	const dir = explicit ?? join(getAgentDir(), "web");
+	return existsSync(join(dir, "index.html")) ? dir : null;
+}
+
+const MIME = {
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".ico": "image/x-icon",
+	".map": "application/json; charset=utf-8",
+};
+
+/** 把请求路径解析到 webDir 里的一个文件；越界（../）或没有就返回 null。 */
+function staticFile(dir, pathname) {
+	if (!dir) return null;
+	const rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+	const full = resolve(dir, rel || "index.html");
+	if (full !== resolve(dir) && !full.startsWith(resolve(dir) + sep)) return null;
+	try {
+		if (statSync(full).isFile()) return full;
+	} catch {
+		/* 没有这个文件 */
+	}
+	// SPA 回退：没有扩展名的路径交给 index.html（/、/sessions/xxx 这类前端路由）
+	if (!extname(rel)) {
+		const index = join(dir, "index.html");
+		return existsSync(index) ? index : null;
+	}
+	return null;
+}
+
+/** API 路径不许被 SPA 回退吃掉（它们该回 JSON 404，不是 index.html）。 */
+const API_PREFIXES = ["/acp", "/health", "/activity", "/sessions", "/auth"];
+
 /** 去掉 --port/--host 及其值，剩下的原样传给引擎。 */
 function engineArgs(argv) {
 	const out = [];
 	for (let i = 0; i < argv.length; i += 1) {
-		if (argv[i] === "--port" || argv[i] === "--host") {
+		if (argv[i] === "--port" || argv[i] === "--host" || argv[i] === "--web") {
 			i += 1;
 			continue;
 		}
@@ -193,9 +238,25 @@ async function handleRequest(req, res) {
 	const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 	const parts = url.pathname.split("/").filter(Boolean);
 
+	// 静态页面（lux-web 的 dist）：只是空壳，不是数据 —— 不带 token 也放行
+	const web = webDir();
+	const isApi = API_PREFIXES.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`));
+	const asset = web && !isApi ? staticFile(web, url.pathname) : null;
+
 	// 授权（P0-05）：Host 白名单 + 同源 + token。本机进程（没有 Origin 头）照旧放行。
-	const denied = auth?.check(req, url);
+	const denied = auth?.check(req, url, { publicAsset: Boolean(asset) });
 	if (denied) return json(res, denied.status, { error: denied.error });
+
+	// 静态文件：只认 GET / HEAD
+	if (asset && (req.method === "GET" || req.method === "HEAD")) {
+		const body = readFileSync(asset);
+		res.writeHead(200, {
+			"content-type": MIME[extname(asset)] ?? "application/octet-stream",
+			"cache-control": "no-cache",
+		});
+		res.end(req.method === "HEAD" ? undefined : body);
+		return;
+	}
 
 	// 一次性启动码：只给本机进程（浏览器带 Origin，一律拒）—— CLI 拿到后打开浏览器
 	if (url.pathname === "/auth/bootstrap" && req.method === "POST") {

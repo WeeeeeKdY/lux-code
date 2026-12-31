@@ -54,6 +54,12 @@ async function maybeRunFirstRunSetup(extRoot) {
 	console.log("");
 }
 
+// `lux web`：起 / 复用 serve、申领一次性启动码、开浏览器 —— 不牵扯引擎，走自己的处理器
+if (process.argv[2] === "web") {
+	await import("./lux-web.js");
+	process.exit(0);
+}
+
 const found = resolveExtensionsPackage();
 if ("error" in found) {
 	console.error(`[lux] 找不到扩展包 lux-extensions：${found.error.message}`);

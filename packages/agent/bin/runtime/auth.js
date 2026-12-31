@@ -109,7 +109,7 @@ export function createAuth({ host, port, token }) {
 		 * 这个请求能放行吗。
 		 * @returns {null | { status: number, error: string }} null = 放行
 		 */
-		check(req, url) {
+		check(req, url, { publicAsset = false } = {}) {
 			const requestHost = String(req.headers?.host ?? "").toLowerCase();
 			if (requestHost && !allowedHosts.has(requestHost)) {
 				return { status: 403, error: `Host 不在白名单里：${requestHost}` };
@@ -123,6 +123,9 @@ export function createAuth({ host, port, token }) {
 			if (origin && !allowedOrigins.has(String(origin).toLowerCase())) {
 				return { status: 403, error: `Origin 不是同源：${origin}` };
 			}
+			// 静态资源（页面空壳、JS、CSS）不是数据：Host/Origin 校验做完就放行。
+			// 数据接口（/sessions、/activity…）照样要凭证 —— 这里只放文件本身。
+			if (publicAsset) return null;
 			// 身份认证：除了探活与换 token 这两个口子，**一律**要有效凭证。
 			// 浏览器用启动码换出来的 token；本机客户端用 serve.json 里那份（同一份凭证，不是免检）。
 			const path = url.pathname;
