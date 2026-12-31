@@ -45,6 +45,19 @@ import {
 	sessionStatusEvent,
 } from "./event-schema.js";
 
+/**
+ * 把「在途（还没落盘）」的那段补到快照末尾 —— 它已经流给客户端了，
+ * 不补的话客户端按边界跳过旧事件就再也看不到它。
+ */
+function withInflight(messages, inflight) {
+	if (!inflight || (!inflight.text && !inflight.thinking)) return messages;
+	const content = [];
+	if (inflight.thinking) content.push({ type: "thinking", thinking: inflight.thinking });
+	if (inflight.text) content.push({ type: "text", text: inflight.text });
+	if (content.length === 0) return messages;
+	return [...messages, { role: "assistant", content }];
+}
+
 /** 会话文件路径的规范形式（符号链接 / 相对路径都归一）—— 单写者判重靠它。 */
 function canonicalPath(p) {
 	try {
@@ -315,6 +328,12 @@ export class SessionRuntime extends EventEmitter {
 			pendingPermissions: new Map(),
 			/** 订阅着的连接各自声明的审批渠道：owner → "acp" | "http"（P0-02 混合连接归属） */
 			permissionChannels: new Map(),
+			/**
+			 * 这一轮**还没落盘**的文本 / 思考（复审 §5.3「服务端快照 · P0-03」）。
+			 * 快照读的是磁盘投影，正在流的那条还不在文件里 —— 不补上这段，
+			 * 客户端按边界跳过旧事件就会漏掉首段。
+			 */
+			inflight: { text: "", thinking: "" },
 			/** 最近一次真实动作（tool_start / prompt）；没动过就是 null */
 			lastAction: null,
 			/** 本 turn 已经报过的模型错误（引擎重试会重复报同一条） */
@@ -349,6 +368,14 @@ export class SessionRuntime extends EventEmitter {
 		client.on("event", (record) => {
 			const event = normalizeEngineEvent(record);
 			if (!event) return;
+			// 在途文本：text_delta 是流出来的，落盘要等这一轮结束
+			if (event.type === "text_delta") session.inflight.text += event.text ?? "";
+			else if (event.type === "thinking_delta") session.inflight.thinking += event.text ?? "";
+			else if (event.type === "turn_done" || event.type === "turn_start") {
+				// 一轮结束（或新的一轮开始）：磁盘里已经有了，在途清空
+				session.inflight.text = "";
+				session.inflight.thinking = "";
+			}
 			// 最近一次真实动作：Island 用它显示「在干什么」，不猜
 			if (event.type === "tool_start") {
 				session.lastAction = { kind: "tool", name: event.name ?? "tool", at: Date.now() };
@@ -593,16 +620,23 @@ export class SessionRuntime extends EventEmitter {
 		if (session.sessionFile) {
 			// worker 线程里读（大会话几百毫秒起步，同步读会把整个 serve 挡住）。
 			// 边界要和快照同一时点：先记游标再读，读完发现期间来过事件就重读一次。
-			let boundary = { epoch: session.epoch, seq: session.streamSeq };
 			for (let attempt = 0; attempt < 3; attempt += 1) {
 				const before = { epoch: session.epoch, seq: session.streamSeq };
 				const { messages, total } = await readProjectedMessagesAsync(session.sessionFile, { limit });
-				boundary = before;
-				if (session.streamSeq === before.seq) return { messages, total, boundary: before };
+				if (session.streamSeq !== before.seq) continue; // 读的过程中来过事件 → 重读
+				const all = withInflight(messages, session.inflight);
+				return { messages: all, total: total + (all.length - messages.length), boundary: before };
 			}
-			// 一直在来事件（真在跑 turn）：用最后一次的边界，客户端按 >boundary.seq 缓冲
+			// 三次都没读到稳定的快照（一直在来事件）：**明说**需要重新同步，
+			// 不给一个和内容对不上的边界（复审：第四次读到序号 3 却回边界 2）
 			const { messages, total } = await readProjectedMessagesAsync(session.sessionFile, { limit });
-			return { messages, total, boundary };
+			const all = withInflight(messages, session.inflight);
+			return {
+				messages: all,
+				total: total + (all.length - messages.length),
+				boundary: null,
+				needsResync: true,
+			};
 		}
 		const data = await session.client.request("get_messages", {});
 		const all = Array.isArray(data?.messages) ? data.messages : [];
