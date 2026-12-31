@@ -51,7 +51,7 @@ import { WebSocketServer } from "ws";
 const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
-import { appendSessionInfo, deleteSession, findSession, listSessions } from "./runtime/session-store.js";
+import { appendSessionInfo, deleteSession, findSession, listSessions, normalizeCwd } from "./runtime/session-store.js";
 import { SessionRuntime } from "./runtime/session-runtime.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -148,6 +148,17 @@ const server = createServer(async (req, res) => {
 
 	if (req.method === "GET" && url.pathname === "/health") {
 		return json(res, 200, { ok: true });
+	}
+
+	// /activity —— Agent Island 的数据源：**只看内存**（不扫会话目录），给 1s 轮询用。
+	// 历史会话不在本进程里 → 不在这个列表里（也就不会计入「运行中」）。
+	if (parts[0] === "activity" && parts.length === 1 && req.method === "GET") {
+		const cwd = url.searchParams.get("cwd") ?? undefined;
+		const wantCwd = cwd ? normalizeCwd(cwd) : undefined;
+		const sessions = runtime
+			.activities()
+			.filter((a) => !wantCwd || normalizeCwd(a.cwd) === wantCwd);
+		return json(res, 200, { sessions });
 	}
 
 	// /sessions

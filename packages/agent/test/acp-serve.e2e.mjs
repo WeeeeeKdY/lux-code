@@ -126,6 +126,48 @@ try {
 		});
 	}
 
+	// ── 跨连接隔离（P0-01）：没 load 这条会话的连接收不到它的 update ──
+	console.log("\n跨连接隔离");
+	{
+		const aStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const bStream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const b = client({ name: "acp-serve-e2e-iso-b" });
+		const bUpdates = [];
+		b.onNotification(methods.client.session.update, ({ params }) => bUpdates.push(params.update));
+
+		// B 只握连接、不 load 任何会话；A  meanwhile 跑一整轮
+		const bDone = b.connectWith(bStream, async (ctx) => {
+			await ctx.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
+			await sleep(1200);
+		});
+		const a = await runAcp(aStream, "iso-a");
+		await bDone;
+
+		check("A 跑完了，B 一条 session/update 也没收到", () => {
+			if (a.stopReason !== "end_turn") throw new Error(`A stopReason=${a.stopReason}`);
+			if (bUpdates.length > 0) throw new Error(`B 收到了 ${bUpdates.length} 条`);
+		});
+	}
+
+	// ── /activity 活动摘要（Island 数据源，只看内存）──────────────
+	console.log("\n/activity 活动摘要");
+	{
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const r = await runAcp(stream, "activity");
+		const act = await (await fetch(`${base}/activity`)).json();
+		const row = act.sessions?.find((s) => s.sessionId === r.sessionId);
+		check("/activity 里有刚跑完的会话：status=idle、lastAction 是工具", () => {
+			if (!row) throw new Error("没列出来");
+			if (row.status !== "idle" || row.running !== false) throw new Error(`status=${row.status} running=${row.running}`);
+			if (row.lastAction?.kind !== "tool") throw new Error(`lastAction=${JSON.stringify(row.lastAction)}`);
+			if (!Array.isArray(row.pending)) throw new Error("缺 pending");
+		});
+		const other = await (await fetch(`${base}/activity?cwd=${encodeURIComponent("/nonexistent-dir")}`)).json();
+		check("/activity?cwd= 按 cwd 过滤", () => {
+			if ((other.sessions?.length ?? 0) !== 0) throw new Error(`别的 cwd 也列出来了：${other.sessions?.length}`);
+		});
+	}
+
 	// ── 别的 upgrade 路径要被掐掉 ─────────────────────────────────
 	console.log("\n非 /acp 的 WebSocket 升级");
 	{
