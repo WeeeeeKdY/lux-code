@@ -34,6 +34,7 @@ node probe/s14-seq.ts                       # session/update._meta.lux{seq,epoch
 SESSION_ID=… SESSION_CWD=… node probe/s15-pagination.ts   # 重放 limit/truncated + GET /sessions/:id/messages 翻页
 node probe/s16-turn-attribution.ts          # turn 内事件带 spanId（排队 B 能按 span 分开）
 node probe/s17-p0-04.ts                     # 长任务 >15s / 双向同 id / 取消后再发
+node probe/s18-idle-release.ts            # 空闲释放（serve 得带 LUX_SESSION_IDLE_MS=500 起来）
 ```
 
 ⚠️ 会话的 `cwd` 得存在（`/private/tmp/lux-gui-work`，别用 `/tmp/...` 的别名去建、也注意 macOS 会清 `/tmp`）；

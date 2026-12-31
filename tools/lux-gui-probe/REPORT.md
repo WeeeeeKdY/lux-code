@@ -109,3 +109,4 @@
 
 **环境坑**：`/private/tmp/lux-gui-work` 被 macOS 清掉后，`session/new` 给了不存在的 cwd → 引擎 spawn 退出 →
 以前只报「引擎已退出」。PR 7 之后是 `-32000 工作目录不存在：<path>`。
+| `s18-idle-release` | 断开 + 空闲窗口 → 会话释放；有待审批 / grace 内重连 → 不释放 | grace 内还在、~500 ms 后释放；待审批时保持且 HTTP 能答；重连不释放 |
