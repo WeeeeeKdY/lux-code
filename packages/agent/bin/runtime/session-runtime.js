@@ -34,6 +34,7 @@ import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import { RpcClient } from "./rpc-client.js";
 import { claimSessionLock, releaseSessionLock, SessionBusyError } from "./session-lock.js";
+import { readProjectedMessages } from "./session-store.js";
 import {
 	SESSION_STATUS,
 	decorateEvent,
@@ -441,11 +442,24 @@ export class SessionRuntime extends EventEmitter {
 	}
 
 	/** 读历史消息（`session/load` 重放用）。 */
-	async messages(sessionId) {
+	/**
+	 * 这条会话的当前上下文消息（`session/load` 重放用）。
+	 *
+	 * 有会话文件就读文件投影（`SessionManager.buildSessionProjection()`，分页 + 不走 RPC）；
+	 * 没有文件（内存会话 / 文件还没落盘）才退回引擎的 `get_messages`。
+	 * `limit` 只取最后 N 条；返回 `{ messages, total }`，total 是投影里的总条数。
+	 */
+	async messages(sessionId, { limit } = {}) {
 		const session = this.sessions.get(sessionId);
 		if (!session) throw new Error(`没有这个会话：${sessionId}`);
+		if (session.sessionFile) {
+			const { messages, total } = readProjectedMessages(session.sessionFile, { limit });
+			return { messages, total };
+		}
 		const data = await session.client.request("get_messages", {});
-		return Array.isArray(data?.messages) ? data.messages : [];
+		const all = Array.isArray(data?.messages) ? data.messages : [];
+		const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
+		return { messages, total: all.length };
 	}
 
 	/**

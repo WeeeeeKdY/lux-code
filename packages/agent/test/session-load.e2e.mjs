@@ -40,8 +40,37 @@ writeFileSync(
 	sessionFile,
 	[
 		JSON.stringify({ type: "session", version: 3, id: SESSION_ID, timestamp: "2026-12-10T01:02:03.000Z", cwd: PROJECT_CWD }),
-		JSON.stringify({ type: "message", id: "e1", parentId: null, timestamp: "2026-12-10T01:02:04.000Z", message: { role: "user", content: [{ type: "text", text: "第一句用户发言" }] } }),
+		// 会话历史：重放现在读的是**文件投影**（不再走 get_messages RPC）
+		JSON.stringify({ type: "message", id: "e1", parentId: null, timestamp: "2026-12-10T01:02:04.000Z", message: { role: "user", content: [{ type: "text", text: "上次问的问题" }] } }),
 		JSON.stringify({ type: "session_info", id: "e2", parentId: "e1", timestamp: "2026-12-10T01:02:05.000Z", name: "我的旧会话" }),
+		JSON.stringify({
+			type: "message",
+			id: "e3",
+			parentId: "e2",
+			timestamp: "2026-12-10T01:02:06.000Z",
+			message: {
+				role: "assistant",
+				content: [
+					{ type: "thinking", thinking: "先看看 trace 怎么写的" },
+					{ type: "text", text: "上次的答案" },
+					{ type: "toolCall", id: "call_9", name: "read", arguments: { path: "a.ts" } },
+				],
+			},
+		}),
+		JSON.stringify({
+			type: "message",
+			id: "e4",
+			parentId: "e3",
+			timestamp: "2026-12-10T01:02:07.000Z",
+			message: { role: "toolResult", toolCallId: "call_9", toolName: "read", content: [{ type: "text", text: "文件内容" }], isError: false },
+		}),
+		JSON.stringify({
+			type: "message",
+			id: "e5",
+			parentId: "e4",
+			timestamp: "2026-12-10T01:02:08.000Z",
+			message: { role: "system", content: "系统提示词（重放时不该出现）" },
+		}),
 	].join("\n") + "\n",
 );
 
@@ -191,6 +220,38 @@ try {
 			if (!unknownTitleError) throw new Error("没报错");
 		});
 
+		updates.length = 0;
+		const loadResult = await ctx.request(methods.agent.session.load, {
+			sessionId: SESSION_ID,
+			cwd: PROJECT_CWD,
+			mcpServers: [],
+		});
+
+		check("session/load 的响应带重放回执（limit / returned / total / truncated）", () => {
+			const replay = loadResult?._meta?.lux?.replay;
+			if (!replay) throw new Error(`没有 _meta.lux.replay：${JSON.stringify(loadResult?._meta)}`);
+			if (replay.limit !== 200) throw new Error(`默认 limit=${replay.limit}`);
+			if (replay.returned !== replay.total) throw new Error(`returned=${replay.returned} total=${replay.total}`);
+			if (replay.truncated !== false) throw new Error(`truncated=${replay.truncated}`);
+		});
+
+		// 再 load 一次，带 `_meta.lux.limit=1`：只该重放最后一条（链尾是 system，被过滤 → 0 条 update）
+		updates.length = 0;
+		const limitedResult = await ctx.request(methods.agent.session.load, {
+			sessionId: SESSION_ID,
+			cwd: PROJECT_CWD,
+			mcpServers: [],
+			_meta: { lux: { limit: 1 } },
+		});
+		check("limit=1 → 只重放最后 1 条（system 被过滤 → 0 条 update），回执写明 truncated/total", () => {
+			const replay = limitedResult?._meta?.lux?.replay;
+			if (replay?.limit !== 1) throw new Error(`limit=${replay?.limit}`);
+			if (replay?.returned !== 1) throw new Error(`returned=${replay?.returned}`);
+			if (replay?.truncated !== true) throw new Error(`truncated=${replay?.truncated}`);
+			if (updates.length !== 0) throw new Error(`居然重放了 ${updates.length} 条：${JSON.stringify(updates.map((u) => u.update.sessionUpdate))}`);
+		});
+
+		// 恢复整段重放（后面的断言按完整历史检查）
 		updates.length = 0;
 		await ctx.request(methods.agent.session.load, {
 			sessionId: SESSION_ID,

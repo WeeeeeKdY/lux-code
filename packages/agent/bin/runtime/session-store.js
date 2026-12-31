@@ -26,6 +26,7 @@ import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 // 同上：动态 import，让 ensure-dist 的提示先跑（静态 import 在链接阶段就炸）
 const { getAgentDir } = await import("../../dist/config.js");
+const { SessionManager } = await import("../../dist/core/session-manager.js");
 
 const HEAD_BYTES = 32 * 1024;
 const TAIL_BYTES = 64 * 1024;
@@ -167,6 +168,23 @@ export function readSessionMeta(path) {
 		mtimeMs,
 		title: oneLine(name || scanFirstUserText(path, size)) || undefined,
 	};
+}
+
+/**
+ * 从会话文件读「当前上下文」的消息（`session/load` 重放用）。
+ *
+ * 用引擎自己的 `SessionManager.buildSessionProjection()` 算投影 —— 分支、`context_edit`、
+ * `compaction` 的语义都由引擎负责，不在这里重造一遍。**不走 `get_messages` RPC**：
+ * 那条会把整个消息数组序列化成 JSON 过管道（400 MB 会话就是 800 MB 字符串）。
+ *
+ * `limit` 给了就只取最后 N 条（默认调用方决定），`total` 是投影里的总条数。
+ */
+export function readProjectedMessages(sessionPath, { limit } = {}) {
+	const manager = SessionManager.open(sessionPath);
+	const all = manager.buildSessionProjection().messages ?? [];
+	const total = all.length;
+	const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
+	return { messages, total };
 }
 
 /** 列出会话（按最后活动时间倒序）。`cwd` 给了就只列那个目录的。 */

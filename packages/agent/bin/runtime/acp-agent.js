@@ -95,6 +95,9 @@ export function toAcpUpdate(event) {
  * 其他角色（system / bashExecution / custom / compactionSummary）跳过 ——
  * 那些不是对话的一部分，硬映射反而会让客户端的渲染错位。
  */
+/** 重放里单条工具输出的上限（字符） */
+export const REPLAY_TOOL_OUTPUT_LIMIT = 64 * 1024;
+
 export function toReplayUpdates(messages) {
 	const updates = [];
 	for (const message of messages ?? []) {
@@ -142,11 +145,16 @@ export function toReplayUpdates(messages) {
 						.map((block) => (block?.type === "text" ? String(block.text ?? "") : ""))
 						.join("")
 				: String(message.content ?? "");
+			// 单条工具输出上限（有个会话最大的一行 800 KB）：截断并留个记号
+			const truncated = text.length > REPLAY_TOOL_OUTPUT_LIMIT;
 			updates.push({
 				sessionUpdate: "tool_call_update",
 				toolCallId: message.toolCallId,
 				status: message.isError ? "failed" : "completed",
-				rawOutput: text,
+				rawOutput: truncated
+					? `${text.slice(0, REPLAY_TOOL_OUTPUT_LIMIT)}\n…（已截断，原长 ${text.length} 字符）`
+					: text,
+				...(truncated ? { _meta: { lux: { truncated: true, length: text.length } } } : {}),
 			});
 		}
 	}
@@ -321,11 +329,17 @@ export function createAcpAgent({ runtime, version }) {
 		}
 	}
 
+	/** `session/load` 重放默认只铺最近这么多条（大会话全铺会把客户端和服务端一起拖死）。 */
+	const DEFAULT_REPLAY_LIMIT = 200;
+
 	app.onRequest(methods.agent.session.load, async ({ params }) => {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
-		// 重放历史：按 ACP 约定用 session/update 把对话给客户端铺一遍
-		const messages = await runtime.messages(sessionId);
+		// 重放历史：按 ACP 约定用 session/update 把对话给客户端铺一遍。
+		// 只铺最近 limit 条（`_meta.lux.limit`，默认 200）；更早的要用 HTTP 翻页。
+		const requested = Number(params?._meta?.lux?.limit);
+		const limit = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : DEFAULT_REPLAY_LIMIT;
+		const { messages, total } = await runtime.messages(sessionId, { limit });
 		for (const update of toReplayUpdates(messages)) {
 			if (!connection) break;
 			await connection.client.notify(methods.client.session.update, { sessionId, update }).catch(() => {});
@@ -333,7 +347,19 @@ export function createAcpAgent({ runtime, version }) {
 		const models = await modelState(sessionId);
 		// 快照边界：重放完到这里的 seq，之后 >= 它的事件才是「重放之后」的
 		const boundary = runtime.sessionSeq(sessionId);
-		return { ...modelFields(models), ...(boundary ? { _meta: { lux: boundary } } : {}) };
+		return {
+			...modelFields(models),
+			...(boundary
+				? {
+						_meta: {
+							lux: {
+								...boundary,
+								replay: { limit, returned: messages.length, total, truncated: messages.length < total },
+							},
+						},
+					}
+				: {}),
+		};
 	});
 
 	// resume：接管旧会话但不重放历史（给「能续上、但不想重放」的客户端）
