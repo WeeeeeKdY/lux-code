@@ -168,6 +168,44 @@ try {
 		});
 	}
 
+	// ── 失败可见（session_error → ACP notice）+ 事件序号 seq/epoch ──
+	// 注：`session/load` 的快照边界 `_meta.lux{epoch,seq}` 用真引擎验过（tools/lux-gui-probe 的 s14-seq），
+	// fake engine 不写会话文件，`load` 找不到它。
+	console.log("\n失败可见与事件序号");
+	{
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const app = client({ name: "acp-serve-e2e-fail" });
+		const updates = [];
+		const metas = [];
+		app.onNotification(methods.client.session.update, ({ params }) => {
+			updates.push(params.update);
+			if (params._meta?.lux) metas.push(params._meta.lux);
+		});
+		let sessionId;
+		await app.connectWith(stream, async (ctx) => {
+			await ctx.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
+			sessionId = (await ctx.request(methods.agent.session.new, { cwd: here, mcpServers: [] })).sessionId;
+			await ctx.request(methods.agent.session.prompt, {
+				sessionId,
+				prompt: [{ type: "text", text: "请 FAIL 一下" }],
+			});
+		});
+		check("模型失败送出 notice（severity=error，带原因）", () => {
+			const notice = updates.find((u) => u.sessionUpdate === "notice");
+			if (!notice) throw new Error("没收到 notice");
+			if (notice.severity !== "error") throw new Error(`severity=${notice.severity}`);
+			if (!String(notice.description ?? "").includes("500")) throw new Error(`description=${notice.description}`);
+		});
+		check("session/update 带 _meta.lux{seq,epoch}，seq 递增", () => {
+			if (metas.length === 0) throw new Error("没有 _meta.lux");
+			if (typeof metas[0].epoch !== "string") throw new Error("缺 epoch");
+			for (let i = 1; i < metas.length; i += 1) {
+				if (metas[i].epoch !== metas[0].epoch) throw new Error("epoch 变了");
+				if (metas[i].seq !== metas[i - 1].seq + 1) throw new Error(`seq 不连续 ${metas[i - 1].seq}→${metas[i].seq}`);
+			}
+		});
+	}
+
 	// ── 别的 upgrade 路径要被掐掉 ─────────────────────────────────
 	console.log("\n非 /acp 的 WebSocket 升级");
 	{
