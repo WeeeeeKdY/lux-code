@@ -37,7 +37,7 @@ function check(name, fn) {
  * @param {Record<string,string>} [options.env] 额外环境变量（FAKE_RPC_CONFIRM 等）
  * @param {(params: any) => any} [options.permission] 收到 session/request_permission 时怎么回
  */
-async function runSession({ env = {}, permission, afterNew, clientMessageId, twice = false } = {}) {
+async function runSession({ env = {}, permission, afterNew, clientMessageId, twice = false, secondId = null } = {}) {
 	const logFile = path.join(tmpdir(), `lux-acp-e2e-${process.pid}-${Math.random().toString(36).slice(2)}.log`);
 	const child = spawn(process.execPath, [acpBin], {
 		env: { ...process.env, LUX_ACP_ENGINE: fakeEngine, FAKE_RPC_LOG: logFile, ...env },
@@ -61,6 +61,8 @@ async function runSession({ env = {}, permission, afterNew, clientMessageId, twi
 	let sessionId;
 	let stopReason;
 	let secondStopReason;
+	let firstResult;
+	let secondResult;
 	let session;
 	let setModelResult;
 	try {
@@ -77,9 +79,23 @@ async function runSession({ env = {}, permission, afterNew, clientMessageId, twi
 				...(clientMessageId ? { _meta: { clientMessageId } } : {}),
 			};
 			const result = await ctx.request(methods.agent.session.prompt, promptParams);
+			firstResult = result;
 			stopReason = result.stopReason;
 			// 幂等：同一个 _meta.clientMessageId 再发一次
-			if (twice) secondStopReason = (await ctx.request(methods.agent.session.prompt, promptParams)).stopReason;
+			if (twice) {
+				const second = await ctx.request(methods.agent.session.prompt, promptParams);
+				secondResult = second;
+				secondStopReason = second.stopReason;
+			}
+			// 同文不同 id：两条都该真的跑
+			if (secondId) {
+				const second = await ctx.request(methods.agent.session.prompt, {
+					...promptParams,
+					_meta: { clientMessageId: secondId },
+				});
+				secondResult = second;
+				secondStopReason = second.stopReason;
+			}
 		});
 	} finally {
 		child.kill();
@@ -93,7 +109,19 @@ async function runSession({ env = {}, permission, afterNew, clientMessageId, twi
 	}
 	rmSync(logFile, { force: true });
 
-	return { init, sessionId, session, setModelResult, stopReason, secondStopReason, updates, permissionRequests, engineLog };
+	return {
+		init,
+		sessionId,
+		session,
+		setModelResult,
+		stopReason,
+		secondStopReason,
+		firstResult,
+		secondResult,
+		updates,
+		permissionRequests,
+		engineLog,
+	};
 }
 
 // ── 1. 普通一个 turn ─────────────────────────────────────────────
@@ -146,6 +174,31 @@ console.log("\n场景 1b：同 id 的 prompt 发两次 → 引擎只跑一次");
 	check("两次都拿到 stopReason", () => {
 		if (!r.stopReason) throw new Error("第一次没 stopReason");
 		if (!r.secondStopReason) throw new Error("第二次没 stopReason");
+	});
+	check("回执：第一次 deduped=false，第二次 deduped=true（并回显 clientMessageId）", () => {
+		const first = r.firstResult?._meta?.lux;
+		const second = r.secondResult?._meta?.lux;
+		if (first?.clientMessageId !== "msg-1" || first?.deduped !== false)
+			throw new Error(`第一次回执=${JSON.stringify(first)}`);
+		if (second?.clientMessageId !== "msg-1" || second?.deduped !== true)
+			throw new Error(`第二次回执=${JSON.stringify(second)}`);
+	});
+}
+
+// ── 1c. 同文不同 id：两条都该真的跑（去重只认 id，不认文本）─────────────
+console.log("\n场景 1c：同文不同 clientMessageId → 两条都执行");
+{
+	const r = await runSession({ clientMessageId: "msg-a", secondId: "msg-b" });
+	check("引擎收到 2 条 prompt 命令", () => {
+		const lines = r.engineLog.trim().split("\n").map((l) => JSON.parse(l));
+		const prompts = lines.filter((l) => l.type === "prompt");
+		if (prompts.length !== 2) throw new Error(`prompt=${prompts.length}`);
+	});
+	check("两次的 deduped 都是 false", () => {
+		const a = r.firstResult?._meta?.lux;
+		const b = r.secondResult?._meta?.lux;
+		if (a?.deduped !== false || b?.deduped !== false) throw new Error(`${JSON.stringify(a)} / ${JSON.stringify(b)}`);
+		if (a?.clientMessageId !== "msg-a" || b?.clientMessageId !== "msg-b") throw new Error("回显的 id 不对");
 	});
 }
 

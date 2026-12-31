@@ -457,8 +457,14 @@ export function createAcpAgent({ runtime, version }) {
 		// 幂等键：ACP 没有这个字段，放 `_meta.clientMessageId`（协议允许任意 _meta）
 		const clientMessageId =
 			typeof params?._meta?.clientMessageId === "string" ? params._meta.clientMessageId : undefined;
+		// 幂等回执：先问「这个 id 是不是已经收过」，再去跑（prompt 里会把 id 记上）
+		const deduped = clientMessageId ? runtime.hasPrompt(params.sessionId, clientMessageId) : false;
 		const stopReason = await runtime.prompt(params.sessionId, text, { clientMessageId });
-		return { stopReason };
+		return {
+			stopReason,
+			// 客户端靠这个知道自己带没带上幂等键、这次是不是重复（P1-03）
+			...(clientMessageId ? { _meta: { lux: { clientMessageId, deduped } } } : {}),
+		};
 	});
 
 	app.onNotification(methods.agent.session.cancel, ({ params }) => {
