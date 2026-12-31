@@ -1,0 +1,125 @@
+/**
+ * lux serve 的授权（P0-05 / TECH §6 / T19）。
+ *
+ * 现状以前是「零鉴权、只绑 127.0.0.1」—— 不够：任何网页都能对 127.0.0.1:8790 发
+ * simple request（text/plain 的 POST 不触发预检），`readBody` 照样 JSON.parse。
+ *
+ * 这里的三条：
+ *   1) 凭证由 **serve 自己签发**（CLI 不自己生成 —— 复用已有 serve 时就不会对不上）：
+ *      `POST /auth/bootstrap`（只给本机进程，浏览器带 Origin 的一律拒）→ 一次性启动码
+ *      `POST /auth/exchange {code}` → 会话 token（启动码随即作废，不能重复兑换）
+ *   2) 浏览器请求（带 Origin / Sec-Fetch-*）必须同源，且读写都要 token；Host 必须是我们自己 —— 防 DNS rebinding。
+ *   3) 非浏览器请求（CLI / ACP / TUI / 探针，没有 Origin 头）照旧放行 —— 它们本来就在本机。
+ */
+
+import { randomBytes, timingSafeEqual } from "node:crypto";
+
+/** 启动码能活多久：够浏览器打开页面就行。 */
+const BOOTSTRAP_TTL_MS = 60_000;
+/** 会话 token 活多久。 */
+const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+/** 最多记这么多个启动码 / token（别无限涨）。 */
+const MAX_BOOTSTRAPS = 16;
+const MAX_TOKENS = 64;
+
+const newSecret = () => randomBytes(24).toString("hex");
+
+function same(a, b) {
+	if (typeof a !== "string" || typeof b !== "string") return false;
+	const left = Buffer.from(a);
+	const right = Buffer.from(b);
+	if (left.length !== right.length) return false;
+	return timingSafeEqual(left, right);
+}
+
+/**
+ * @param {{ host: string, port: number }} options
+ */
+export function createAuth({ host, port }) {
+	/** code → 过期时间 */
+	const bootstraps = new Map();
+	/** token → 过期时间 */
+	const tokens = new Map();
+
+	const expired = (at) => typeof at === "number" && at <= Date.now();
+	const prune = () => {
+		for (const [key, at] of bootstraps) if (expired(at)) bootstraps.delete(key);
+		for (const [key, at] of tokens) if (expired(at)) tokens.delete(key);
+	};
+
+	const allowedHosts = new Set(
+		[`${host}:${port}`, `127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].map((value) => value.toLowerCase()),
+	);
+	const allowedOrigins = new Set(
+		[...allowedHosts].flatMap((value) => [`http://${value}`, `https://${value}`]),
+	);
+
+	return {
+		/** 签一个一次性启动码（给 CLI 打开浏览器用的）。 */
+		mintBootstrap() {
+			prune();
+			while (bootstraps.size >= MAX_BOOTSTRAPS) bootstraps.delete(bootstraps.keys().next().value);
+			const code = newSecret();
+			const expiresAt = Date.now() + BOOTSTRAP_TTL_MS;
+			bootstraps.set(code, expiresAt);
+			return { code, expiresAt };
+		},
+
+		/** 兑换会话 token：启动码一次性，换过就没了。 */
+		exchange(code) {
+			prune();
+			if (typeof code !== "string" || !code) return null;
+			let hit = null;
+			for (const [key, expiresAt] of bootstraps) {
+				if (same(key, code)) {
+					hit = key;
+					break;
+				}
+			}
+			if (hit === null) return null;
+			bootstraps.delete(hit);
+			while (tokens.size >= MAX_TOKENS) tokens.delete(tokens.keys().next().value);
+			const token = newSecret();
+			const expiresAt = Date.now() + TOKEN_TTL_MS;
+			tokens.set(token, expiresAt);
+			return { token, expiresAt };
+		},
+
+		/** 会话 token 还在有效期里吗。 */
+		validToken(token) {
+			prune();
+			if (typeof token !== "string" || !token) return false;
+			for (const [key, expiresAt] of tokens) {
+				if (!expired(expiresAt) && same(key, token)) return true;
+			}
+			return false;
+		},
+
+		/**
+		 * 这个请求能放行吗。
+		 * @returns {null | { status: number, error: string }} null = 放行
+		 */
+		check(req, url) {
+			const requestHost = String(req.headers?.host ?? "").toLowerCase();
+			if (requestHost && !allowedHosts.has(requestHost)) {
+				return { status: 403, error: `Host 不在白名单里：${requestHost}` };
+			}
+			const origin = req.headers?.origin;
+			const fetchSite = req.headers?.["sec-fetch-site"];
+			if (fetchSite === "cross-site") return { status: 403, error: "跨站请求" };
+
+			// 没有 Origin 头 = 本机进程（CLI / ACP / TUI / 探针），放行
+			if (!origin) return null;
+			if (!allowedOrigins.has(String(origin).toLowerCase())) {
+				return { status: 403, error: `Origin 不是同源：${origin}` };
+			}
+			// 浏览器同源请求：读写都要 token（/health 与 /auth/* 除外）
+			const path = url.pathname;
+			if (path === "/health" || path.startsWith("/auth/")) return null;
+			const bearer = String(req.headers?.authorization ?? "").replace(/^Bearer\s+/i, "");
+			const token = bearer || url.searchParams.get("token") || "";
+			if (!this.validToken(token)) return { status: 401, error: "需要授权：请用启动码换 token" };
+			return null;
+		},
+	};
+}
