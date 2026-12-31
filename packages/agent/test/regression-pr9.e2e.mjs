@@ -43,19 +43,28 @@ const agentDir = mkdtempSync(path.join(tmpdir(), "lux-pr9-"));
 const sessionDir = path.join(agentDir, "sessions", `--${PROJECT_CWD.replace(/^\//, "").replace(/[/:]/g, "-")}--`);
 mkdirSync(sessionDir, { recursive: true });
 const sessionFile = path.join(sessionDir, `2026-12-31T00-00-00-000Z_${SESSION_ID}.jsonl`);
-writeFileSync(
-	sessionFile,
-	[
-		JSON.stringify({ type: "session", version: 3, id: SESSION_ID, timestamp: "2026-12-31T00:00:00.000Z", cwd: PROJECT_CWD }),
+const fixtureLines = [
+	JSON.stringify({ type: "session", version: 3, id: SESSION_ID, timestamp: "2026-12-31T00:00:00.000Z", cwd: PROJECT_CWD }),
+	JSON.stringify({
+		type: "message",
+		id: "e1",
+		parentId: null,
+		timestamp: "2026-12-31T00:00:01.000Z",
+		message: { role: "user", content: [{ type: "text", text: "上一次问的问题" }] },
+	}),
+];
+for (let i = 2; i <= 5; i += 1) {
+	fixtureLines.push(
 		JSON.stringify({
 			type: "message",
-			id: "e1",
-			parentId: null,
-			timestamp: "2026-12-31T00:00:01.000Z",
-			message: { role: "user", content: [{ type: "text", text: "上一次问的问题" }] },
+			id: `e${i}`,
+			parentId: `e${i - 1}`,
+			timestamp: `2026-12-31T00:00:0${i}.000Z`,
+			message: { role: "user", content: [{ type: "text", text: `历史第 ${i} 句` }] },
 		}),
-	].join("\n"),
-);
+	);
+}
+writeFileSync(sessionFile, fixtureLines.join("\n"));
 
 const port = 19500 + (process.pid % 2000);
 const base = `http://127.0.0.1:${port}`;
@@ -238,6 +247,7 @@ try {
 		const promptPromise = acp.ctx.request(methods.agent.session.prompt, {
 			sessionId: SESSION_ID,
 			prompt: [{ type: "text", text: "再来一次要确认的" }],
+			_meta: { clientMessageId: "cm-keep" },
 		});
 
 		for (let i = 0; i < 60 && acp.got.permissions.length === 0; i += 1) await sleep(100);
@@ -259,6 +269,13 @@ try {
 		const result = await promptPromise;
 		check("ACP 的应答生效，prompt 收尾", () => {
 			if (result.stopReason !== "end_turn") throw new Error(`stopReason=${result.stopReason}`);
+		});
+		check("prompt 回执带 spanId，且事件按 spanId 归属", () => {
+			const meta = result?._meta?.lux;
+			if (!meta?.spanId) throw new Error(`回执没带 spanId：${JSON.stringify(result)}`);
+			if (meta.deduped !== false) throw new Error(`deduped=${meta.deduped}`);
+			const own = acp.got.metas.filter((m) => m.spanId === meta.spanId);
+			if (own.length === 0) throw new Error("没有带这个 spanId 的 update");
 		});
 		acp.close();
 		await sleep(150);
@@ -319,6 +336,12 @@ try {
 			const result = await ctxC.request(methods.agent.session.prompt, {
 				sessionId: SESSION_ID,
 				prompt: [{ type: "text", text: "重开之后还能用吗" }],
+				_meta: { clientMessageId: "cm-keep" },
+			});
+			check("重开之后同一个 clientMessageId 不算重复（幂等表跟着会话实例走）", () => {
+				const meta = result?._meta?.lux;
+				if (meta?.deduped !== false) throw new Error(`deduped=${meta?.deduped}`);
+				if (meta?.clientMessageId !== "cm-keep") throw new Error(`回执=${JSON.stringify(meta)}`);
 			});
 			check("重开之后的会话还能跑 turn（end_turn）", () => {
 				if (result.stopReason !== "end_turn") throw new Error(`stopReason=${result.stopReason}`);
@@ -329,6 +352,88 @@ try {
 				if (epochAfter === epochBefore) throw new Error(`epoch 没变：${epochAfter}`);
 			});
 		});
+	}
+	// ── 5) 历史翻页：纯 ACP 客户端也能往前翻 ──
+	console.log("⑤ 历史翻页（session/history）");
+	{
+		const appD = client({ name: "pr9-history" });
+		appD.onNotification(methods.client.session.update, () => {});
+		appD.onRequest(methods.client.session.requestPermission, () => ({
+			outcome: { outcome: "selected", optionId: "allow" },
+		}));
+		await appD.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxD) => {
+			await ctxD.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
+			const loaded = await ctxD.request(methods.agent.session.load, {
+				sessionId: SESSION_ID,
+				cwd: PROJECT_CWD,
+				mcpServers: [],
+				_meta: { lux: { limit: 2 } },
+			});
+			check("load 只铺最近 2 条，回执写明 truncated/total", () => {
+				const replay = loaded?._meta?.lux?.replay;
+				if (!replay) throw new Error("没有 replay 回执");
+				if (replay.returned > 2) throw new Error(`returned=${replay.returned}`);
+				if (!replay.truncated) throw new Error(`truncated=${replay.truncated}`);
+			});
+			const page = await ctxD.request("session/history", { sessionId: SESSION_ID, limit: 2, before: 3 });
+			check("session/history 能翻到更早的（不是只能看最近 200 条）", () => {
+				if (!Array.isArray(page?.updates) || page.updates.length === 0) {
+					throw new Error(`updates=${JSON.stringify(page?.updates)?.slice(0, 120)}`);
+				}
+				if (typeof page.total !== "number" || page.total < 5) throw new Error(`total=${page.total}`);
+			});
+			const first = await ctxD.request("session/history", { sessionId: SESSION_ID, limit: 2, before: page.before });
+			check("一直翻到最早一页时 nextBefore 变空", () => {
+				const next = first?._meta?.lux?.nextBefore ?? null;
+				if (first.before > 0 && next === null) throw new Error("还有更早的却说没有了");
+			});
+		});
+		await sleep(150);
+	}
+	// ── 6) 两条排队：回执各自绑定自己那一轮（spanId）──
+	console.log("⑥ 排队的两条 prompt：回执绑 spanId");
+	{
+		const appE = client({ name: "pr9-queued" });
+		const metasE = [];
+		appE.onNotification(methods.client.session.update, ({ params }) => {
+			if (params._meta?.lux) metasE.push(params._meta.lux);
+		});
+		appE.onRequest(methods.client.session.requestPermission, () => ({
+			outcome: { outcome: "selected", optionId: "allow" },
+		}));
+		await appE.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxE) => {
+			await ctxE.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
+			await ctxE.request(methods.agent.session.load, {
+				sessionId: SESSION_ID,
+				cwd: PROJECT_CWD,
+				mcpServers: [],
+			});
+			// A 先发（会卡在确认框上），B 紧跟着排队
+			const pA = ctxE.request(methods.agent.session.prompt, {
+				sessionId: SESSION_ID,
+				prompt: [{ type: "text", text: "排队的第一条" }],
+			});
+			await sleep(250);
+			const pB = ctxE.request(methods.agent.session.prompt, {
+				sessionId: SESSION_ID,
+				prompt: [{ type: "text", text: "排队的第二条" }],
+				_meta: { clientMessageId: "cm-b" },
+			});
+			const [a, b] = await Promise.all([pA, pB]);
+			check("两条回执各带自己的 spanId（不串）", () => {
+				const sa = a?._meta?.lux?.spanId;
+				const sb = b?._meta?.lux?.spanId;
+				if (!sa || !sb) throw new Error(`回执缺 spanId：${JSON.stringify([a?._meta, b?._meta])}`);
+				if (sa === sb) throw new Error(`两条用了同一个 spanId：${sa}`);
+			});
+			check("两条的输出分别挂在自己的 spanId 上", () => {
+				const sa = a?._meta?.lux?.spanId;
+				const sb = b?._meta?.lux?.spanId;
+				if (!metasE.some((m) => m.spanId === sa)) throw new Error("A 没有自己的 update");
+				if (!metasE.some((m) => m.spanId === sb)) throw new Error("B 没有自己的 update");
+			});
+		});
+		await sleep(150);
 	}
 } catch (error) {
 	failed += 1;

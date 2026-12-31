@@ -24,6 +24,7 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 // 同上：动态 import，让 ensure-dist 的提示先跑（静态 import 在链接阶段就炸）
 const { getAgentDir } = await import("../../dist/config.js");
 const { SessionManager } = await import("../../dist/core/session-manager.js");
@@ -185,6 +186,33 @@ export function readProjectedMessages(sessionPath, { limit } = {}) {
 	const total = all.length;
 	const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
 	return { messages, total };
+}
+
+/**
+ * 异步版：在 worker 线程里读投影，别把主线程（一个 serve 管着所有会话）挡住。
+ * 大会话实测几百毫秒起步，同步读的时候 /health 和其他会话的响应一起卡。
+ */
+export function readProjectedMessagesAsync(sessionPath, { limit } = {}) {
+	return new Promise((resolve, reject) => {
+		const worker = new Worker(new URL("./history-worker.js", import.meta.url), {
+			workerData: { sessionPath, limit },
+		});
+		let settled = false;
+		const done = (fn, value) => {
+			if (settled) return;
+			settled = true;
+			void worker.terminate();
+			fn(value);
+		};
+		worker.once("message", (message) => {
+			if (message?.ok) done(resolve, message.result);
+			else done(reject, new Error(message?.error ?? "历史读取失败"));
+		});
+		worker.once("error", (error) => done(reject, error));
+		worker.once("exit", (code) => {
+			if (code !== 0) done(reject, new Error(`历史读取 worker 退出：${code}`));
+		});
+	});
 }
 
 /** 列出会话（按最后活动时间倒序）。`cwd` 给了就只列那个目录的。 */

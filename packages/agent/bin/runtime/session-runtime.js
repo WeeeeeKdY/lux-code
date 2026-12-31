@@ -35,7 +35,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { RpcClient } from "./rpc-client.js";
 import { claimSessionLock, releaseSessionLock, SessionBusyError } from "./session-lock.js";
-import { readProjectedMessages } from "./session-store.js";
+import { readProjectedMessages, readProjectedMessagesAsync } from "./session-store.js";
 import {
 	ACP_VISIBLE_EVENTS,
 	SESSION_STATUS,
@@ -539,9 +539,18 @@ export class SessionRuntime extends EventEmitter {
 		const session = this.sessions.get(sessionId);
 		if (!session) throw new Error(`没有这个会话：${sessionId}`);
 		if (session.sessionFile) {
-			// 同步读 + 紧接着取边界：中间没有 await，不会有事件插进来
-			const { messages, total } = readProjectedMessages(session.sessionFile, { limit });
-			return { messages, total, boundary: { epoch: session.epoch, seq: session.streamSeq } };
+			// worker 线程里读（大会话几百毫秒起步，同步读会把整个 serve 挡住）。
+			// 边界要和快照同一时点：先记游标再读，读完发现期间来过事件就重读一次。
+			let boundary = { epoch: session.epoch, seq: session.streamSeq };
+			for (let attempt = 0; attempt < 3; attempt += 1) {
+				const before = { epoch: session.epoch, seq: session.streamSeq };
+				const { messages, total } = await readProjectedMessagesAsync(session.sessionFile, { limit });
+				boundary = before;
+				if (session.streamSeq === before.seq) return { messages, total, boundary: before };
+			}
+			// 一直在来事件（真在跑 turn）：用最后一次的边界，客户端按 >boundary.seq 缓冲
+			const { messages, total } = await readProjectedMessagesAsync(session.sessionFile, { limit });
+			return { messages, total, boundary };
 		}
 		const data = await session.client.request("get_messages", {});
 		const all = Array.isArray(data?.messages) ? data.messages : [];
@@ -550,8 +559,39 @@ export class SessionRuntime extends EventEmitter {
 	}
 
 	/**
+	 * 历史翻页（纯 ACP 客户端也能往前翻 —— 以前只有 HTTP `GET /sessions/:id/messages`）。
+	 * `before` 是「截至第几条」（索引，不含），不给就是最新一页。
+	 */
+	async historyPage(sessionId, { limit = 100, before } = {}) {
+		const session = this.sessions.get(sessionId);
+		if (!session) throw new Error(`没有这个会话：${sessionId}`);
+		const pageLimit = Math.min(500, Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 100));
+		let all;
+		let total;
+		if (session.sessionFile) {
+			const res = await readProjectedMessagesAsync(session.sessionFile);
+			all = res.messages;
+			total = res.total;
+		} else {
+			const data = await session.client.request("get_messages", {});
+			all = Array.isArray(data?.messages) ? data.messages : [];
+			total = all.length;
+		}
+		const rawBefore = Number.isFinite(before) ? Math.floor(before) : total;
+		const end = Math.max(0, Math.min(total, rawBefore));
+		const start = Math.max(0, end - pageLimit);
+		return {
+			messages: all.slice(start, end),
+			total,
+			returned: end - start,
+			before: start,
+			nextBefore: start > 0 ? start : null,
+		};
+	}
+
+	/**
 	 * 发一个 prompt。**排队**：同一 session 串行。
-	 * @returns {Promise<string>} stopReason（"end_turn" | "cancelled"）
+	 * @returns {Promise<{stopReason: string, spanId: string}>} stopReason（"end_turn" | "cancelled"）+ 这一轮的 spanId
 	 */
 	prompt(sessionId, text, { clientMessageId } = {}) {
 		const session = this.sessions.get(sessionId);
@@ -573,6 +613,7 @@ export class SessionRuntime extends EventEmitter {
 			const settled = new Promise((resolve) => {
 				session.onSettled = resolve;
 			});
+			const spanId = session.spanId;
 			try {
 				await session.client.request("prompt", { message: text });
 			} catch (error) {
@@ -583,7 +624,10 @@ export class SessionRuntime extends EventEmitter {
 				});
 				throw error;
 			}
-			return settled;
+			// 回执带上这一轮的 spanId：排队的第二条靠它认领自己那一轮的事件
+			// （两个客户端排队时，光有 stopReason 分不清哪批输出是自己的）
+			const stopReason = await settled;
+			return { stopReason, spanId };
 		};
 
 		// 把这一步接到链尾：前面的跑完才轮到它
