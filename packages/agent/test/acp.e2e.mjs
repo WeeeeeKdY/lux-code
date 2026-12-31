@@ -37,7 +37,15 @@ function check(name, fn) {
  * @param {Record<string,string>} [options.env] 额外环境变量（FAKE_RPC_CONFIRM 等）
  * @param {(params: any) => any} [options.permission] 收到 session/request_permission 时怎么回
  */
-async function runSession({ env = {}, permission, afterNew, clientMessageId, twice = false, secondId = null } = {}) {
+async function runSession({
+	env = {},
+	permission,
+	afterNew,
+	clientMessageId,
+	twice = false,
+	secondId = null,
+	cancelThenRetry = false,
+} = {}) {
 	const logFile = path.join(tmpdir(), `lux-acp-e2e-${process.pid}-${Math.random().toString(36).slice(2)}.log`);
 	const child = spawn(process.execPath, [acpBin], {
 		env: { ...process.env, LUX_ACP_ENGINE: fakeEngine, FAKE_RPC_LOG: logFile, ...env },
@@ -78,6 +86,21 @@ async function runSession({ env = {}, permission, afterNew, clientMessageId, twi
 				prompt: [{ type: "text", text: "hi" }],
 				...(clientMessageId ? { _meta: { clientMessageId } } : {}),
 			};
+			if (cancelThenRetry) {
+				// 慢流跑一半 → session/cancel → 再发一次应该还能成
+				const inflight = ctx.request(methods.agent.session.prompt, promptParams);
+				await new Promise((r) => setTimeout(r, 150));
+				await ctx.notify(methods.agent.session.cancel, { sessionId });
+				firstResult = await inflight;
+				stopReason = firstResult.stopReason;
+				const retry = await ctx.request(methods.agent.session.prompt, {
+					sessionId,
+					prompt: [{ type: "text", text: "取消之后再发一次" }],
+				});
+				secondResult = retry;
+				secondStopReason = retry.stopReason;
+				return;
+			}
 			const result = await ctx.request(methods.agent.session.prompt, promptParams);
 			firstResult = result;
 			stopReason = result.stopReason;
@@ -182,6 +205,20 @@ console.log("\n场景 1b：同 id 的 prompt 发两次 → 引擎只跑一次");
 			throw new Error(`第一次回执=${JSON.stringify(first)}`);
 		if (second?.clientMessageId !== "msg-1" || second?.deduped !== true)
 			throw new Error(`第二次回执=${JSON.stringify(second)}`);
+	});
+}
+
+// ── 1d. 跑一半取消 → 再发一次还能成（P0-04 验收）─────────────────────
+console.log("\n场景 1d：慢流跑一半取消 → 再发一次");
+{
+	const r = await runSession({ env: { FAKE_RPC_SLOW_MS: "400" }, cancelThenRetry: true });
+	check("取消的那次拿到 cancelled", () => {
+		if (r.stopReason !== "cancelled") throw new Error(`stopReason=${r.stopReason}`);
+	});
+	check("取消之后再发一次，正常跑完", () => {
+		if (r.secondStopReason !== "end_turn") throw new Error(`second=${r.secondStopReason}`);
+		const lines = r.engineLog.trim().split("\n").map((l) => JSON.parse(l));
+		if (lines.filter((l) => l.type === "prompt").length !== 2) throw new Error("引擎收到的 prompt 数不对");
 	});
 }
 

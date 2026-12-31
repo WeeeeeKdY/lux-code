@@ -290,7 +290,14 @@ export function createAcpAgent({ runtime, version }) {
 	}
 
 	app.onRequest(methods.agent.session.new, async ({ params }) => {
-		const { sessionId } = await runtime.createSession({ cwd: params.cwd });
+		let created;
+		try {
+			created = await runtime.createSession({ cwd: params.cwd });
+		} catch (error) {
+			// cwd 不存在 / 引擎没能起来 —— 给一句能读的错，别让客户端拿到 -32603
+			throw new RequestError(-32000, error instanceof Error ? error.message : String(error));
+		}
+		const { sessionId } = created;
 		subscribed.add(sessionId);
 		const state = await modelState(sessionId);
 		return { sessionId, ...modelFields(state) };

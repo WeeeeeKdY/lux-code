@@ -210,6 +210,25 @@ try {
 		});
 	}
 
+	// ── 不存在的 cwd → 明确的错（不是 -32603，也不是留个僵尸会话）──
+	console.log("\nsession/new 的 cwd 校验");
+	{
+		const stream = createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket });
+		const app = client({ name: "acp-serve-e2e-cwd" });
+		let failure;
+		await app.connectWith(stream, async (ctx) => {
+			await ctx.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
+			failure = await ctx
+				.request(methods.agent.session.new, { cwd: "/no/such/dir-xyz", mcpServers: [] })
+				.then(() => null, (error) => error);
+		});
+		check("不存在的 cwd → -32000 且消息里有路径", () => {
+			if (!failure) throw new Error("居然建成功了");
+			if (!String(failure.message).includes("工作目录不存在")) throw new Error(`message=${failure.message}`);
+			if (!String(failure.message).includes("/no/such/dir-xyz")) throw new Error("消息里缺路径");
+		});
+	}
+
 	// ── 别的 upgrade 路径要被掐掉 ─────────────────────────────────
 	console.log("\n非 /acp 的 WebSocket 升级");
 	{

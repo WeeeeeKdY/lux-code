@@ -32,6 +32,7 @@
 
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { RpcClient } from "./rpc-client.js";
 import { claimSessionLock, releaseSessionLock, SessionBusyError } from "./session-lock.js";
 import { readProjectedMessages } from "./session-store.js";
@@ -206,6 +207,11 @@ export class SessionRuntime extends EventEmitter {
 	 *   sessionPath：要接管的旧会话文件（`session/load` 用）
 	 */
 	async createSession({ cwd, model, sessionPath, extraArgs = [] }) {
+		// cwd 不存在时引擎 spawn 会直接退出（ENOENT），以前会留下一个僵尸会话、
+		// 到第一次 prompt 才报「引擎已退出」—— 这里先拦，给个能读的错。
+		if (cwd && !existsSync(cwd)) {
+			throw new Error(`工作目录不存在：${cwd}`);
+		}
 		const provisional = randomUUID();
 		const args = [
 			...this.baseArgs,
@@ -351,8 +357,17 @@ export class SessionRuntime extends EventEmitter {
 			}
 			session.sessionFile = typeof state?.sessionFile === "string" ? state.sessionFile : undefined;
 			session.title = typeof state?.sessionName === "string" ? state.sessionName : undefined;
-		} catch {
-			// 引擎没回 get_state（假引擎/启动失败）：保留临时 id，不影响后续
+		} catch (error) {
+			// 引擎没回 get_state 分两种：
+			//  - 假引擎 / 还没来得及答 → 保留临时 id，不影响后续
+			//  - 进程已经死了（起不来、cwd 不存在…）→ 没有可用会话，别留僵尸
+			if (client.closed) {
+				this.sessions.delete(session.id);
+				if (session.sessionFile) releaseSessionLock(session.sessionFile);
+				throw new Error(
+					`引擎没能起来：${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
 		}
 
 		// 会话占用声明：别的进程占着就不许开（引擎没有锁，这一层只能我们挡）
