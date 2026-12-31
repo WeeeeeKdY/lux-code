@@ -51,14 +51,7 @@ import { WebSocketServer } from "ws";
 const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
-import {
-	appendSessionInfo,
-	deleteSession,
-	findSession,
-	listSessions,
-	normalizeCwd,
-	readProjectedMessages,
-} from "./runtime/session-store.js";
+import { appendSessionInfo, deleteSession, findSession, listSessions, normalizeCwd, readProjectedMessagesAsync } from "./runtime/session-store.js";
 import { SessionRuntime } from "./runtime/session-runtime.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -306,7 +299,12 @@ async function handleRequest(req, res) {
 				return json(res, 202, deduped ? { accepted: true, deduped: true } : { accepted: true });
 			}
 			try {
-				return json(res, 200, { stopReason: await promise, ...(deduped ? { deduped: true } : {}) });
+				const done = await promise;
+				return json(res, 200, {
+					stopReason: done.stopReason,
+					spanId: done.spanId,
+					...(deduped ? { deduped: true } : {}),
+				});
 			} catch (error) {
 				return json(res, 409, { error: error instanceof Error ? error.message : String(error) });
 			}
@@ -345,7 +343,8 @@ async function handleRequest(req, res) {
 			if (!found?.path) return json(res, 404, { error: `找不到会话：${id}` });
 			const rawLimit = Number(url.searchParams.get("limit") ?? 100);
 			const limit = Math.min(500, Math.max(1, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 100));
-			const { messages, total } = readProjectedMessages(found.path);
+			// worker 线程里读：大会话同步读会把整个 serve（/health 和其它会话）挡住
+			const { messages, total } = await readProjectedMessagesAsync(found.path);
 			const rawBefore = url.searchParams.get("before");
 			const parsedBefore = rawBefore === null ? total : Number(rawBefore);
 			const before = Number.isFinite(parsedBefore) ? Math.max(0, Math.min(total, Math.floor(parsedBefore))) : total;

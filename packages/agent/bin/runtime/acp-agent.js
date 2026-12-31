@@ -477,12 +477,42 @@ export function createAcpAgent({ runtime, version }) {
 			typeof params?._meta?.clientMessageId === "string" ? params._meta.clientMessageId : undefined;
 		// 幂等回执：先问「这个 id 是不是已经收过」，再去跑（prompt 里会把 id 记上）
 		const deduped = clientMessageId ? runtime.hasPrompt(params.sessionId, clientMessageId) : false;
-		const stopReason = await runtime.prompt(params.sessionId, text, { clientMessageId });
+		const { stopReason, spanId } = await runtime.prompt(params.sessionId, text, { clientMessageId });
 		return {
 			stopReason,
-			// 客户端靠这个知道自己带没带上幂等键、这次是不是重复（P1-03）
-			...(clientMessageId ? { _meta: { lux: { clientMessageId, deduped } } } : {}),
+			_meta: {
+				lux: {
+					// 这一轮回执绑的是哪一轮的事件：两个客户端排队时，光有 stopReason 分不清输出是谁的
+					spanId,
+					// 客户端靠这个知道自己带没带上幂等键、这次是不是重复（P1-03）
+					...(clientMessageId ? { clientMessageId, deduped } : {}),
+				},
+			},
 		};
+	});
+
+	// 历史翻页：ACP 的 session/load 只铺最近 limit 条（默认 200），更早的以前只能走 HTTP。
+	// 纯 ACP 客户端现在也能往前翻 —— 语义和 HTTP `GET /sessions/:id/messages` 一致。
+	app.onRequest("session/history", (value) => value ?? {}, async ({ params }) => {
+		const sessionId = String(params.sessionId ?? "");
+		if (!sessionId) throw RequestError.invalidParams(undefined, "sessionId 不能为空");
+		if (!subscribed.has(sessionId)) throw RequestError.sessionNotFound(sessionId);
+		try {
+			const page = await runtime.historyPage(sessionId, {
+				limit: Number(params.limit ?? params?._meta?.lux?.limit),
+				before: Number(params.before ?? params?._meta?.lux?.before),
+			});
+			return {
+				// 和 session/load 的重放同一个形状：客户端拿它直接套同一套渲染
+				updates: toReplayUpdates(page.messages),
+				total: page.total,
+				returned: page.returned,
+				before: page.before,
+				_meta: { lux: { nextBefore: page.nextBefore } },
+			};
+		} catch (error) {
+			throw new RequestError(-32000, error instanceof Error ? error.message : String(error));
+		}
 	});
 
 	app.onNotification(methods.agent.session.cancel, ({ params }) => {
