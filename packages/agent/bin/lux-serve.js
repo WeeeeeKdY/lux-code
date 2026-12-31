@@ -51,6 +51,7 @@ import { WebSocketServer } from "ws";
 const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
+import { createAuth } from "./runtime/auth.js";
 import { appendSessionInfo, deleteSession, findSession, listSessions, normalizeCwd, readProjectedMessagesAsync } from "./runtime/session-store.js";
 import { SessionRuntime } from "./runtime/session-runtime.js";
 
@@ -171,6 +172,9 @@ function errorStatus(error) {
 	return 500;
 }
 
+/** @type {ReturnType<typeof createAuth> | null} */
+let auth = null;
+
 const server = createServer((req, res) => {
 	void handleRequest(req, res).catch((error) => {
 		const message = error instanceof Error ? error.message : String(error);
@@ -186,6 +190,25 @@ const server = createServer((req, res) => {
 async function handleRequest(req, res) {
 	const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 	const parts = url.pathname.split("/").filter(Boolean);
+
+	// 授权（P0-05）：Host 白名单 + 同源 + token。本机进程（没有 Origin 头）照旧放行。
+	const denied = auth?.check(req, url);
+	if (denied) return json(res, denied.status, { error: denied.error });
+
+	// 一次性启动码：只给本机进程（浏览器带 Origin，一律拒）—— CLI 拿到后打开浏览器
+	if (url.pathname === "/auth/bootstrap" && req.method === "POST") {
+		if (req.headers.origin) return json(res, 403, { error: "启动码只能由本机进程申领" });
+		return json(res, 200, auth.mintBootstrap());
+	}
+
+	// 浏览器用它换会话 token：启动码一次性，换过就作废（不能重复兑换）
+	if (url.pathname === "/auth/exchange" && req.method === "POST") {
+		const body = await readBody(req);
+		if (body === null) return json(res, 400, { error: "body 不是 JSON" });
+		const issued = auth.exchange(body.code);
+		if (!issued) return json(res, 401, { error: "启动码无效或已经用过" });
+		return json(res, 200, issued);
+	}
 
 	// ACP over Streamable HTTP（/acp）。WebSocket 走下面的 upgrade。
 	if (url.pathname === "/acp" || url.pathname.startsWith("/acp/")) {
@@ -402,8 +425,16 @@ async function handleRequest(req, res) {
 
 // ACP over WebSocket：只接 /acp，别的升级请求直接掐掉
 server.on("upgrade", (req, socket, head) => {
-	const path = (req.url ?? "").split("?")[0];
+	const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+	const path = url.pathname;
 	if (path !== "/acp" && !path.startsWith("/acp/")) {
+		socket.destroy();
+		return;
+	}
+	// WS 握手套同一套检查（浏览器要带 `?token=`；本机 ACP 客户端没有 Origin，照旧）
+	const denied = auth?.check(req, url);
+	if (denied) {
+		socket.write(`HTTP/1.1 ${denied.status} Forbidden\r\n\r\n`);
 		socket.destroy();
 		return;
 	}
@@ -449,6 +480,8 @@ function removeServeInfo() {
 server.listen(port, host, () => {
 	const address = server.address();
 	const actualPort = typeof address === "object" && address ? address.port : port;
+	// 端口可能让系统挑（port=0），所以白名单得等真的监听上再生
+	auth = createAuth({ host, port: actualPort });
 	writeServeInfo(actualPort);
 	console.log(
 		`[lux serve] http://${host}:${actualPort}  （REST+SSE，ACP: /acp 与 ws://${host}:${actualPort}/acp）`,
