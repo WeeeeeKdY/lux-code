@@ -1,0 +1,12 @@
+import { AcpClient } from "./acp.ts";
+const url = process.env.ACP_URL ?? "ws://127.0.0.1:8899/acp";
+const cwd = "/tmp/lux-gui-work";
+const client = await AcpClient.connect({ url });
+await client.initialize();
+const { sessionId } = await client.sessionNew(cwd);
+const r = await client.prompt(sessionId, "FAIL 一下");
+const state = await (await fetch(`http://127.0.0.1:8899/sessions/${sessionId}/state`)).json();
+const list = await (await fetch(`http://127.0.0.1:8899/sessions?cwd=${encodeURIComponent(cwd)}`)).json();
+const row = list.sessions.find((s: any) => s.sessionId === sessionId);
+console.log("prompt →", JSON.stringify(r), "| /state →", JSON.stringify(state), "| /sessions row →", JSON.stringify(row));
+client.close();

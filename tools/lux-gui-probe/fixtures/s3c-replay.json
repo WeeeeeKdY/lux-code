@@ -1,0 +1,2683 @@
+{
+  "scenario": "s3c-replay",
+  "cwd": "/tmp/lux-gui-work",
+  "frames": [
+    {
+      "dir": "out",
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": 1,
+        "clientCapabilities": {},
+        "clientInfo": {
+          "name": "lux-gui-probe",
+          "version": "0.1.0"
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "protocolVersion": 1,
+        "agentCapabilities": {
+          "promptCapabilities": {
+            "image": false,
+            "audio": false,
+            "embeddedContext": false
+          },
+          "loadSession": true,
+          "sessionCapabilities": {
+            "list": {},
+            "resume": {},
+            "title": {},
+            "delete": {}
+          }
+        },
+        "authMethods": []
+      }
+    },
+    {
+      "dir": "out",
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "session/new",
+      "params": {
+        "cwd": "/tmp/lux-gui-work",
+        "mcpServers": []
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "models": {
+          "currentModelId": "stub/stub-fast",
+          "availableModels": [
+            {
+              "modelId": "stub/stub-fast",
+              "name": "Stub Fast",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/auto/minimax-m3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/auto/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/longcat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/auto/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M3.1-Flash",
+              "name": "MiniMax-M3.1-Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M4",
+              "name": "MiniMax-M4",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k3",
+              "name": "Kimi K3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k3.1-pro",
+              "name": "Kimi K3.1 Pro",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3-flash",
+              "name": "GLM-5.3-Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3-flashx",
+              "name": "GLM-5.3-FlashX",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.4",
+              "name": "GLM-5.4",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/grok-4.6",
+              "name": "Grok 4.6",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-3.5-flash",
+              "name": "Gemini 3.5 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-neon",
+              "name": "Gemini 4 Neon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-hydrogen",
+              "name": "Gemini 4 Hydrogen",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-carbon",
+              "name": "Gemini 4 Carbon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-argon",
+              "name": "Gemini 4 Argon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/LongCat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/LongCat-2.5",
+              "name": "LongCat 2.5",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.4",
+              "name": "GPT-5.4",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.2",
+              "name": "GPT-5.2",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/codex-auto-review",
+              "name": "codex-auto-review",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.5",
+              "name": "Kimi K2.5",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/MiniMax-M2.7",
+              "name": "MiniMax-M2.7",
+              "description": "205K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-4.7",
+              "name": "GLM-4.7",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/LongCat-Flash-Chat",
+              "name": "LongCat-Flash-Chat",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/MiniMax-M3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/LongCat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/lm-studio/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catpaw/catpaw",
+              "name": "catpaw",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catpaw/qwen3.5-9b",
+              "name": "Qwen3.5 9B",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/catpaw/lm-studio",
+              "name": "lm-studio",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catclaw-proxy-model/catclaw-proxy-model",
+              "name": "catclaw-proxy-model",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/qwen3-5-4b/qwen3.5:4b",
+              "name": "qwen3.5:4b",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/qwen-qwen3-5-4b/Qwen/Qwen3.5-4B",
+              "name": "Qwen3.5 4B",
+              "description": "33K context"
+            },
+            {
+              "modelId": "magpie/catpaw-relay/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/catpaw-relay/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/lm-studio-2/gemma-4-12b-it-uncensored",
+              "name": "gemma-4-12b-it-uncensored",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/lm-studio-2/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-luna-healthcare",
+              "name": "GPT-6 Luna Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-terra-healthcare",
+              "name": "GPT-6.1 Terra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.3-astra-healthcare",
+              "name": "GPT-6.3 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-astra-healthcare",
+              "name": "GPT-6 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-sol-healthcare",
+              "name": "GPT-6.1 Sol Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-astra-healthcare",
+              "name": "GPT-6.2 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-sol-healthcare",
+              "name": "GPT-6.2 Sol Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-daybreak-blue-latest",
+              "name": "Daybreak Blue",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-daybreak-red-latest",
+              "name": "Daybreak Red",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6",
+              "name": "GPT-5.6",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.5-pro",
+              "name": "GPT-5.5 Pro",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "272K context"
+            }
+          ]
+        },
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "Model",
+            "description": "本会话用哪个模型",
+            "category": "model",
+            "type": "select",
+            "currentValue": "stub/stub-fast",
+            "options": [
+              {
+                "value": "stub/stub-fast",
+                "name": "Stub Fast",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/auto/minimax-m3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/auto/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/longcat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/auto/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M3.1-Flash",
+                "name": "MiniMax-M3.1-Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M4",
+                "name": "MiniMax-M4",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k3",
+                "name": "Kimi K3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k3.1-pro",
+                "name": "Kimi K3.1 Pro",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3-flash",
+                "name": "GLM-5.3-Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3-flashx",
+                "name": "GLM-5.3-FlashX",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.4",
+                "name": "GLM-5.4",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/grok-4.6",
+                "name": "Grok 4.6",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-3.5-flash",
+                "name": "Gemini 3.5 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-neon",
+                "name": "Gemini 4 Neon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-hydrogen",
+                "name": "Gemini 4 Hydrogen",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-carbon",
+                "name": "Gemini 4 Carbon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-argon",
+                "name": "Gemini 4 Argon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/LongCat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/LongCat-2.5",
+                "name": "LongCat 2.5",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-codex/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-codex/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-codex/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.4",
+                "name": "GPT-5.4",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.2",
+                "name": "GPT-5.2",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/claude-2-2/codex-auto-review",
+                "name": "codex-auto-review",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.5",
+                "name": "Kimi K2.5",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/MiniMax-M2.7",
+                "name": "MiniMax-M2.7",
+                "description": "205K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-4.7",
+                "name": "GLM-4.7",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/claude-2-2/LongCat-Flash-Chat",
+                "name": "LongCat-Flash-Chat",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/claude-2-2/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/MiniMax-M3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/claude-2-2/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/LongCat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/lm-studio/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catpaw/catpaw",
+                "name": "catpaw",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catpaw/qwen3.5-9b",
+                "name": "Qwen3.5 9B",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/catpaw/lm-studio",
+                "name": "lm-studio",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catclaw-proxy-model/catclaw-proxy-model",
+                "name": "catclaw-proxy-model",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/qwen3-5-4b/qwen3.5:4b",
+                "name": "qwen3.5:4b",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/qwen-qwen3-5-4b/Qwen/Qwen3.5-4B",
+                "name": "Qwen3.5 4B",
+                "description": "33K context"
+              },
+              {
+                "value": "magpie/catpaw-relay/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/catpaw-relay/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/lm-studio-2/gemma-4-12b-it-uncensored",
+                "name": "gemma-4-12b-it-uncensored",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/lm-studio-2/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-luna-healthcare",
+                "name": "GPT-6 Luna Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-terra-healthcare",
+                "name": "GPT-6.1 Terra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.3-astra-healthcare",
+                "name": "GPT-6.3 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-astra-healthcare",
+                "name": "GPT-6 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-sol-healthcare",
+                "name": "GPT-6.1 Sol Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-astra-healthcare",
+                "name": "GPT-6.2 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-sol-healthcare",
+                "name": "GPT-6.2 Sol Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-daybreak-blue-latest",
+                "name": "Daybreak Blue",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-daybreak-red-latest",
+                "name": "Daybreak Red",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6",
+                "name": "GPT-5.6",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.5-pro",
+                "name": "GPT-5.5 Pro",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "272K context"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "dir": "out",
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "session/prompt",
+      "params": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "prompt": [
+          {
+            "type": "text",
+            "text": "第一句 hi"
+          }
+        ]
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "OK"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "stopReason": "end_turn"
+      }
+    },
+    {
+      "dir": "out",
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "session/load",
+      "params": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "cwd": "/tmp/lux-gui-work",
+        "mcpServers": []
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "update": {
+          "sessionUpdate": "user_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "第一句 hi"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "OK"
+          }
+        }
+      }
+    },
+    {
+      "dir": "in",
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "models": {
+          "currentModelId": "stub/stub-fast",
+          "availableModels": [
+            {
+              "modelId": "stub/stub-fast",
+              "name": "Stub Fast",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/auto/minimax-m3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/auto/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/auto/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/longcat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/auto/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/auto/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M3.1-Flash",
+              "name": "MiniMax-M3.1-Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/MiniMax-M4",
+              "name": "MiniMax-M4",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k3",
+              "name": "Kimi K3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/kimi-k3.1-pro",
+              "name": "Kimi K3.1 Pro",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3-flash",
+              "name": "GLM-5.3-Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.3-flashx",
+              "name": "GLM-5.3-FlashX",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/glm-5.4",
+              "name": "GLM-5.4",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/grok-4.6",
+              "name": "Grok 4.6",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-3.5-flash",
+              "name": "Gemini 3.5 Flash",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-neon",
+              "name": "Gemini 4 Neon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-hydrogen",
+              "name": "Gemini 4 Hydrogen",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-carbon",
+              "name": "Gemini 4 Carbon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/gemini-4-argon",
+              "name": "Gemini 4 Argon",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-code/LongCat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-code/LongCat-2.5",
+              "name": "LongCat 2.5",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/glm-5.3",
+              "name": "GLM-5.3",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/mc-codex/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.4",
+              "name": "GPT-5.4",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.2",
+              "name": "GPT-5.2",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/codex-auto-review",
+              "name": "codex-auto-review",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.5",
+              "name": "Kimi K2.5",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/MiniMax-M2.7",
+              "name": "MiniMax-M2.7",
+              "description": "205K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-4.7",
+              "name": "GLM-4.7",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/LongCat-Flash-Chat",
+              "name": "LongCat-Flash-Chat",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/deepseek-v4-pro",
+              "name": "DeepSeek V4 Pro",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/MiniMax-M3",
+              "name": "MiniMax-M3",
+              "description": "1049K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/deepseek-v4-flash",
+              "name": "DeepSeek V4 Flash",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.6",
+              "name": "Kimi K2.6",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/kimi-k2.7-code",
+              "name": "Kimi K2.7 Code",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-5.1",
+              "name": "GLM-5.1",
+              "description": "203K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/glm-5.2",
+              "name": "GLM-5.2",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/claude-2-2/LongCat-2.0",
+              "name": "LongCat-2.0",
+              "description": "1000K context"
+            },
+            {
+              "modelId": "magpie/lm-studio/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catpaw/catpaw",
+              "name": "catpaw",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catpaw/qwen3.5-9b",
+              "name": "Qwen3.5 9B",
+              "description": "262K context"
+            },
+            {
+              "modelId": "magpie/catpaw/lm-studio",
+              "name": "lm-studio",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/catclaw-proxy-model/catclaw-proxy-model",
+              "name": "catclaw-proxy-model",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/qwen3-5-4b/qwen3.5:4b",
+              "name": "qwen3.5:4b",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/qwen-qwen3-5-4b/Qwen/Qwen3.5-4B",
+              "name": "Qwen3.5 4B",
+              "description": "33K context"
+            },
+            {
+              "modelId": "magpie/catpaw-relay/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/catpaw-relay/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/lm-studio-2/gemma-4-12b-it-uncensored",
+              "name": "gemma-4-12b-it-uncensored",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/lm-studio-2/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+              "description": "128K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-luna-healthcare",
+              "name": "GPT-6 Luna Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-terra-healthcare",
+              "name": "GPT-6.1 Terra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.3-astra-healthcare",
+              "name": "GPT-6.3 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-astra-healthcare",
+              "name": "GPT-6 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-sol-healthcare",
+              "name": "GPT-6.1 Sol Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-astra-healthcare",
+              "name": "GPT-6.2 Astra Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-sol-healthcare",
+              "name": "GPT-6.2 Sol Healthcare",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-daybreak-blue-latest",
+              "name": "Daybreak Blue",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-daybreak-red-latest",
+              "name": "Daybreak Red",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6",
+              "name": "GPT-5.6",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-sol",
+              "name": "GPT-5.6 Sol",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.6-terra",
+              "name": "GPT-5.6 Terra",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.5",
+              "name": "GPT-5.5",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.5-pro",
+              "name": "GPT-5.5 Pro",
+              "description": "922K context"
+            },
+            {
+              "modelId": "magpie/openai/gpt-5.4-mini",
+              "name": "GPT-5.4 mini",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.3-astra",
+              "name": "GPT-6.3 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.2-astra",
+              "name": "GPT-6.2 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.2-sol",
+              "name": "GPT-6.2 Sol",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.1-terra",
+              "name": "GPT-6.1 Terra",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6.1-sol",
+              "name": "GPT-6.1 Sol",
+              "description": "500K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-astra",
+              "name": "GPT-6 Astra",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-sol",
+              "name": "GPT-6 Sol",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-6-luna",
+              "name": "GPT-6 Luna",
+              "description": "272K context"
+            },
+            {
+              "modelId": "magpie/codex/gpt-5.6-luna",
+              "name": "GPT-5.6 Luna",
+              "description": "272K context"
+            }
+          ]
+        },
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "Model",
+            "description": "本会话用哪个模型",
+            "category": "model",
+            "type": "select",
+            "currentValue": "stub/stub-fast",
+            "options": [
+              {
+                "value": "stub/stub-fast",
+                "name": "Stub Fast",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/auto/minimax-m3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/auto/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/auto/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/longcat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/auto/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/auto/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M3.1-Flash",
+                "name": "MiniMax-M3.1-Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/MiniMax-M4",
+                "name": "MiniMax-M4",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/deepseek-v4.1-flash",
+                "name": "DeepSeek V4.1 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k3",
+                "name": "Kimi K3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/kimi-k3.1-pro",
+                "name": "Kimi K3.1 Pro",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3-flash",
+                "name": "GLM-5.3-Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.3-flashx",
+                "name": "GLM-5.3-FlashX",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/glm-5.4",
+                "name": "GLM-5.4",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/grok-4.6",
+                "name": "Grok 4.6",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-3.5-flash",
+                "name": "Gemini 3.5 Flash",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-neon",
+                "name": "Gemini 4 Neon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-hydrogen",
+                "name": "Gemini 4 Hydrogen",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-carbon",
+                "name": "Gemini 4 Carbon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/gemini-4-argon",
+                "name": "Gemini 4 Argon",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-code/LongCat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-code/LongCat-2.5",
+                "name": "LongCat 2.5",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/mc-codex/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/mc-codex/glm-5.3",
+                "name": "GLM-5.3",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/mc-codex/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.4",
+                "name": "GPT-5.4",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.2",
+                "name": "GPT-5.2",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/claude-2-2/codex-auto-review",
+                "name": "codex-auto-review",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.5",
+                "name": "Kimi K2.5",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/MiniMax-M2.7",
+                "name": "MiniMax-M2.7",
+                "description": "205K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-4.7",
+                "name": "GLM-4.7",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/claude-2-2/LongCat-Flash-Chat",
+                "name": "LongCat-Flash-Chat",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/claude-2-2/deepseek-v4-pro",
+                "name": "DeepSeek V4 Pro",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/MiniMax-M3",
+                "name": "MiniMax-M3",
+                "description": "1049K context"
+              },
+              {
+                "value": "magpie/claude-2-2/deepseek-v4-flash",
+                "name": "DeepSeek V4 Flash",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.6",
+                "name": "Kimi K2.6",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/kimi-k2.7-code",
+                "name": "Kimi K2.7 Code",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-5.1",
+                "name": "GLM-5.1",
+                "description": "203K context"
+              },
+              {
+                "value": "magpie/claude-2-2/glm-5.2",
+                "name": "GLM-5.2",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/claude-2-2/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/claude-2-2/LongCat-2.0",
+                "name": "LongCat-2.0",
+                "description": "1000K context"
+              },
+              {
+                "value": "magpie/lm-studio/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catpaw/catpaw",
+                "name": "catpaw",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catpaw/qwen3.5-9b",
+                "name": "Qwen3.5 9B",
+                "description": "262K context"
+              },
+              {
+                "value": "magpie/catpaw/lm-studio",
+                "name": "lm-studio",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/catclaw-proxy-model/catclaw-proxy-model",
+                "name": "catclaw-proxy-model",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/qwen3-5-4b/qwen3.5:4b",
+                "name": "qwen3.5:4b",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/qwen-qwen3-5-4b/Qwen/Qwen3.5-4B",
+                "name": "Qwen3.5 4B",
+                "description": "33K context"
+              },
+              {
+                "value": "magpie/catpaw-relay/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/catpaw-relay/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/lm-studio-2/gemma-4-12b-it-uncensored",
+                "name": "gemma-4-12b-it-uncensored",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/lm-studio-2/qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "name": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+                "description": "128K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-luna-healthcare",
+                "name": "GPT-6 Luna Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-terra-healthcare",
+                "name": "GPT-6.1 Terra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.3-astra-healthcare",
+                "name": "GPT-6.3 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-astra-healthcare",
+                "name": "GPT-6 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-sol-healthcare",
+                "name": "GPT-6.1 Sol Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-astra-healthcare",
+                "name": "GPT-6.2 Astra Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-sol-healthcare",
+                "name": "GPT-6.2 Sol Healthcare",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-daybreak-blue-latest",
+                "name": "Daybreak Blue",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-daybreak-red-latest",
+                "name": "Daybreak Red",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6",
+                "name": "GPT-5.6",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-sol",
+                "name": "GPT-5.6 Sol",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.6-terra",
+                "name": "GPT-5.6 Terra",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.5",
+                "name": "GPT-5.5",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.5-pro",
+                "name": "GPT-5.5 Pro",
+                "description": "922K context"
+              },
+              {
+                "value": "magpie/openai/gpt-5.4-mini",
+                "name": "GPT-5.4 mini",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.3-astra",
+                "name": "GPT-6.3 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.2-astra",
+                "name": "GPT-6.2 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.2-sol",
+                "name": "GPT-6.2 Sol",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.1-terra",
+                "name": "GPT-6.1 Terra",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6.1-sol",
+                "name": "GPT-6.1 Sol",
+                "description": "500K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-astra",
+                "name": "GPT-6 Astra",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-sol",
+                "name": "GPT-6 Sol",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-6-luna",
+                "name": "GPT-6 Luna",
+                "description": "272K context"
+              },
+              {
+                "value": "magpie/codex/gpt-5.6-luna",
+                "name": "GPT-5.6 Luna",
+                "description": "272K context"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "updates": [
+    {
+      "sid": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+      "u": {
+        "sessionUpdate": "user_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "第一句 hi"
+        }
+      }
+    },
+    {
+      "sid": "01a2ca16-07ab-70f2-9946-f47003f00ce6",
+      "u": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "OK"
+        }
+      }
+    }
+  ]
+}
