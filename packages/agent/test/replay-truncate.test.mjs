@@ -24,6 +24,12 @@ assert.ok(result.rawOutput.includes("已截断"), "要留截断记号");
 assert.equal(result._meta?.lux?.truncated, true);
 assert.equal(result._meta?.lux?.length, big.length);
 
+// 取消（stopReason="aborted"）不是失败：不能重放成 notice
+const abortedUpdates = toReplayUpdates([
+  { role: "assistant", content: [], stopReason: "aborted", errorMessage: "Request was aborted" },
+]);
+assert.equal(abortedUpdates.filter((u) => u.sessionUpdate === "notice").length, 0, "取消不该出 notice");
+
 const notice = updates.find((u) => u.sessionUpdate === "notice");
 assert.ok(notice, "失败消息要重放成 notice");
 assert.equal(notice.severity, "error");

@@ -54,6 +54,19 @@ function permissionRule(title) {
 	return match ? match[1] : null;
 }
 
+/** 属于某个 turn 的事件（要带 spanId）。 */
+const TURN_SCOPED_EVENTS = new Set([
+	"text_delta",
+	"thinking_delta",
+	"tool_start",
+	"tool_end",
+	"permission_request",
+	"permission_result",
+	"session_error",
+	"turn_start",
+	"turn_done",
+]);
+
 /** 引擎事件 → 标准事件。不认识的原样丢掉（不过量转发）。 */
 function normalizeEngineEvent(record) {
 	switch (record.type) {
@@ -111,7 +124,9 @@ function normalizeEngineEvent(record) {
 			// 这一轮读模型失败时，引擎把错误记成一条 assistant 消息（stopReason=error + errorMessage），
 			// 然后照常 end_turn 收尾 —— 不把它翻出来，客户端分不清「答完了」和「失败了」。
 			const message = record.message;
-			if (message?.role === "assistant" && (message.stopReason === "error" || message.errorMessage)) {
+			// 只有真的 error 才算失败：用户取消时引擎写的也是 assistant + errorMessage，
+			// 但 stopReason 是 "aborted"（`Request was aborted`）—— 那不是失败。
+			if (message?.role === "assistant" && message.stopReason === "error") {
 				return {
 					type: "session_error",
 					message: String(message.errorMessage ?? "模型调用失败"),
@@ -149,7 +164,15 @@ export class SessionRuntime extends EventEmitter {
 	/** 发一条对外事件：统一盖 `sessionId` / `kind` / `processed_at`。 */
 	#emit(session, event) {
 		session.seq += 1;
-		this.emit("event", { ...decorateEvent(event, session.id), seq: session.seq, epoch: this.epoch });
+		// turn 内的事件都盖同一个 spanId：客户端排队发第二条时，能把「A 的剩余输出」
+		// 和「B 的开始」分开（P1-04）。
+		const spanId = event.spanId ?? (TURN_SCOPED_EVENTS.has(event.type) ? session.spanId : undefined);
+		this.emit("event", {
+			...decorateEvent(event, session.id),
+			...(spanId ? { spanId } : {}),
+			seq: session.seq,
+			epoch: this.epoch,
+		});
 	}
 
 	/** 这条会话当前的序号（快照边界：`session/load` 的响应里带它） */
