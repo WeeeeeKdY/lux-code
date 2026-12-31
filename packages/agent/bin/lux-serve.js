@@ -38,7 +38,7 @@
  */
 
 import "./ensure-dist.js";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -52,6 +52,7 @@ const { getAgentDir } = await import("../dist/config.js");
 import { createAcpAgent } from "./runtime/acp-agent.js";
 import { activeLock, describeLock } from "./runtime/session-lock.js";
 import { createAuth } from "./runtime/auth.js";
+import { workspaceDiff } from "./runtime/workspace-diff.js";
 import { appendSessionInfo, deleteSession, findSession, listSessions, normalizeCwd, readProjectedMessagesAsync } from "./runtime/session-store.js";
 import { SessionRuntime } from "./runtime/session-runtime.js";
 
@@ -106,6 +107,36 @@ function staticFile(dir, pathname) {
 		return existsSync(index) ? index : null;
 	}
 	return null;
+}
+
+/**
+ * 这个 cwd 是不是「已授权的工作区」（P0-05 的项目边界）：
+ * 只认本服务见过的会话的工作区 —— 不接受任意绝对路径。
+ * 比较前都做 realpath，符号链接绕不过去。
+ */
+function isAuthorizedWorkspace(cwd) {
+	let wanted;
+	try {
+		wanted = realpathSync(cwd);
+	} catch {
+		return false;
+	}
+	const known = new Set();
+	for (const entry of runtime.activities()) {
+		try {
+			known.add(realpathSync(entry.cwd));
+		} catch {
+			/* 目录没了就不算 */
+		}
+	}
+	for (const session of listSessions()) {
+		try {
+			known.add(realpathSync(session.cwd));
+		} catch {
+			/* 同上 */
+		}
+	}
+	return known.has(wanted);
 }
 
 /** API 路径不许被 SPA 回退吃掉（它们该回 JSON 404，不是 index.html）。 */
@@ -281,6 +312,16 @@ async function handleRequest(req, res) {
 
 	if (req.method === "GET" && url.pathname === "/health") {
 		return json(res, 200, { ok: true });
+	}
+
+	// T12 · 只读工作区变更 + Diff。cwd 必须在已授权的工作区里（见 isAuthorizedWorkspace）。
+	if (url.pathname === "/workspace/diff" && req.method === "GET") {
+		const cwd = url.searchParams.get("cwd");
+		if (!cwd) return json(res, 400, { error: "缺 cwd" });
+		if (!isAuthorizedWorkspace(cwd)) return json(res, 403, { error: `这个工作区没有授权：${cwd}` });
+		const result = await workspaceDiff({ cwd, path: url.searchParams.get("path") ?? undefined });
+		if (result.error) return json(res, 400, { error: result.error });
+		return json(res, 200, result);
 	}
 
 	// /activity —— Agent Island 的数据源：**只看内存**（不扫会话目录），给 1s 轮询用。
