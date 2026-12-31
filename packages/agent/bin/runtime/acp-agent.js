@@ -353,7 +353,7 @@ export function createAcpAgent({ runtime, version }) {
 		// 只铺最近 limit 条（`_meta.lux.limit`，默认 200）；更早的要用 HTTP 翻页。
 		const requested = Number(params?._meta?.lux?.limit);
 		const limit = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : DEFAULT_REPLAY_LIMIT;
-		const { messages, total, boundary } = await runtime.messages(sessionId, { limit });
+		const { messages, total, boundary, needsResync } = await runtime.messages(sessionId, { limit });
 		for (const update of toReplayUpdates(messages)) {
 			if (!connection) break;
 			await connection.client.notify(methods.client.session.update, { sessionId, update }).catch(() => {});
@@ -363,16 +363,14 @@ export function createAcpAgent({ runtime, version }) {
 		// > boundary.seq 的才是「快照之后」的事件，客户端据此缓冲/补发。
 		return {
 			...modelFields(models),
-			...(boundary
-				? {
-						_meta: {
-							lux: {
-								...boundary,
-								replay: { limit, returned: messages.length, total, truncated: messages.length < total },
-							},
-						},
-					}
-				: {}),
+			_meta: {
+				lux: {
+					// 边界（epoch + seq）；重试耗尽时没有可信边界，改为明说 needsResync
+					...(boundary ?? {}),
+					replay: { limit, returned: messages.length, total, truncated: messages.length < total },
+					...(needsResync ? { needsResync: true } : {}),
+				},
+			},
 		};
 	});
 
