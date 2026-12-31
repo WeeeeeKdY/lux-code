@@ -95,8 +95,11 @@ async function openConn({ permissions, onPermission } = {}) {
 	let release;
 	const held = new Promise((r) => (release = r));
 	const app = client({ name: `pr9-${permissions ?? "acp"}` });
-	const got = { permissions: [], updates: [], init: null };
-	app.onNotification(methods.client.session.update, ({ params }) => got.updates.push(params.update));
+	const got = { permissions: [], updates: [], metas: [], init: null };
+	app.onNotification(methods.client.session.update, ({ params }) => {
+		got.updates.push(params.update);
+		if (params._meta?.lux) got.metas.push(params._meta.lux);
+	});
 	app.onRequest(methods.client.session.requestPermission, ({ params }) => {
 		got.permissions.push(params);
 		return onPermission ? onPermission(params) : { outcome: { outcome: "selected", optionId: "deny" } };
@@ -118,6 +121,9 @@ async function openConn({ permissions, onPermission } = {}) {
 	await ready;
 	return { ctx, got, close: () => release() };
 }
+
+/** 重开之前的 epoch（④ 要拿它比：新实例应该换 epoch） */
+let epochBefore = null;
 
 try {
 	await waitForHealth();
@@ -164,6 +170,7 @@ try {
 			const meta = loaded?._meta?.lux;
 			if (!meta || typeof meta.seq !== "number" || !meta.epoch) throw new Error(`_meta.lux=${JSON.stringify(meta)}`);
 			if (!meta.replay) throw new Error("没有 replay 回执");
+			epochBefore = meta.epoch;
 		});
 
 		// FAKE_RPC_CONFIRM=1：turn 开头先问一句 → runtime 里挂一条待审批
@@ -201,6 +208,13 @@ try {
 		const result = await promptPromise;
 		check("放行之后 prompt 正常收尾（end_turn）", () => {
 			if (result.stopReason !== "end_turn") throw new Error(`stopReason=${result.stopReason}`);
+		});
+		check("ACP 流里的 seq 连续（中间夹着 ACP 看不到的事件也不能断层）", () => {
+			const seqs = web.got.metas.map((m) => m.seq);
+			if (seqs.length === 0) throw new Error("没有带 _meta.lux.seq 的 update");
+			for (let i = 1; i < seqs.length; i += 1) {
+				if (seqs[i] !== seqs[i - 1] + 1) throw new Error(`seq 不连续 ${seqs[i - 1]}→${seqs[i]}`);
+			}
 		});
 
 		// 关掉 http 渠道的那条连接，留下只有默认 ACP 连接的场景（下一步用）
@@ -297,13 +311,22 @@ try {
 		}));
 		await appC.connectWith(createWebSocketStream(`ws://127.0.0.1:${port}/acp`, { WebSocket }), async (ctxC) => {
 			await ctxC.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION });
-			await ctxC.request(methods.agent.session.load, { sessionId: SESSION_ID, cwd: PROJECT_CWD, mcpServers: [] });
+			const reloaded = await ctxC.request(methods.agent.session.load, {
+				sessionId: SESSION_ID,
+				cwd: PROJECT_CWD,
+				mcpServers: [],
+			});
 			const result = await ctxC.request(methods.agent.session.prompt, {
 				sessionId: SESSION_ID,
 				prompt: [{ type: "text", text: "重开之后还能用吗" }],
 			});
 			check("重开之后的会话还能跑 turn（end_turn）", () => {
 				if (result.stopReason !== "end_turn") throw new Error(`stopReason=${result.stopReason}`);
+			});
+			check("重开 = 新实例 → epoch 换了（客户端据此重置游标，不会误判丢包）", () => {
+				const epochAfter = reloaded?._meta?.lux?.epoch;
+				if (!epochAfter) throw new Error("没有 epoch");
+				if (epochAfter === epochBefore) throw new Error(`epoch 没变：${epochAfter}`);
 			});
 		});
 	}

@@ -70,6 +70,20 @@ export function decorateEvent(event, sessionId) {
  *   completed  引擎进程正常收摊（这个是终态）
  *   failed     引擎挂了 / turn 抛错（不是终态：还能再发一次 prompt）
  */
+/**
+ * ACP 客户端**真能看见**的事件（`toAcpUpdate` 会转成 `session/update` 的那几种）。
+ * 其余事件（session_status / turn_start / turn_done / stderr / permission_*）只在 HTTP/SSE 里看得到。
+ * 客户端拿它判丢包 —— 所以游标只在这几种事件上 +1，不然流里断层是常态。
+ * 改 `toAcpUpdate` 时要同步这里。
+ */
+export const ACP_VISIBLE_EVENTS = new Set([
+	"text_delta",
+	"thinking_delta",
+	"tool_start",
+	"tool_end",
+	"session_error",
+]);
+
 export const SESSION_STATUS = Object.freeze({
 	IDLE: "idle",
 	RUNNING: "running",
