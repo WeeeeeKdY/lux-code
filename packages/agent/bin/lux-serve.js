@@ -278,7 +278,7 @@ const server = createServer(async (req, res) => {
 				return json(res, 202, deduped ? { accepted: true, deduped: true } : { accepted: true });
 			}
 			try {
-				return json(res, 200, { stopReason: await promise });
+				return json(res, 200, { stopReason: await promise, ...(deduped ? { deduped: true } : {}) });
 			} catch (error) {
 				return json(res, 409, { error: error instanceof Error ? error.message : String(error) });
 			}
