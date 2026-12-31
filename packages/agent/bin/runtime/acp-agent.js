@@ -74,6 +74,15 @@ export function toAcpUpdate(event) {
 				status: event.isError ? "failed" : "completed",
 				rawOutput: event.output ?? undefined,
 			};
+		case "session_error":
+			// ACP 的 StopReason 没有 error，只能用 notice 把失败送到客户端
+			return {
+				sessionUpdate: "notice",
+				severity: "error",
+				title: "本轮失败",
+				description: String(event.message ?? ""),
+				_meta: { lux: { stopReason: event.stopReason ?? "error" } },
+			};
 		default:
 			return null;
 	}
@@ -100,6 +109,15 @@ export function toReplayUpdates(messages) {
 			continue;
 		}
 		if (message.role === "assistant") {
+			if (message.stopReason === "error" || message.errorMessage) {
+				updates.push({
+					sessionUpdate: "notice",
+					severity: "error",
+					title: "本轮失败",
+					description: String(message.errorMessage ?? "模型调用失败"),
+					_meta: { lux: { stopReason: String(message.stopReason ?? "error") } },
+				});
+			}
 			for (const block of Array.isArray(message.content) ? message.content : []) {
 				if (block?.type === "text" && block.text) {
 					updates.push({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: block.text } });
@@ -313,7 +331,9 @@ export function createAcpAgent({ runtime, version }) {
 			await connection.client.notify(methods.client.session.update, { sessionId, update }).catch(() => {});
 		}
 		const models = await modelState(sessionId);
-		return modelFields(models);
+		// 快照边界：重放完到这里的 seq，之后 >= 它的事件才是「重放之后」的
+		const boundary = runtime.sessionSeq(sessionId);
+		return { ...modelFields(models), ...(boundary ? { _meta: { lux: boundary } } : {}) };
 	});
 
 	// resume：接管旧会话但不重放历史（给「能续上、但不想重放」的客户端）
@@ -321,7 +341,8 @@ export function createAcpAgent({ runtime, version }) {
 		const { sessionId } = await attachExistingSession(params.sessionId, params.cwd);
 		subscribed.add(sessionId);
 		const models = await modelState(sessionId);
-		return modelFields(models);
+		const boundary = runtime.sessionSeq(sessionId);
+		return { ...modelFields(models), ...(boundary ? { _meta: { lux: boundary } } : {}) };
 	});
 
 	/**
@@ -428,8 +449,13 @@ export function createAcpAgent({ runtime, version }) {
 		}
 		const update = toAcpUpdate(event);
 		if (!update) return;
+		// 序号和实例代号挂在 `_meta`（ACP 的扩展位）—— 客户端靠它发现缺口（P0-03）
 		connection.client
-			.notify(methods.client.session.update, { sessionId: event.sessionId, update })
+			.notify(methods.client.session.update, {
+				sessionId: event.sessionId,
+				update,
+				...(typeof event.seq === "number" ? { _meta: { lux: { seq: event.seq, epoch: event.epoch } } } : {}),
+			})
 			.catch(() => {
 				// 客户端断开时通知会失败，不影响会话本身
 			});

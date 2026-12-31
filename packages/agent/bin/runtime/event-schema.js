@@ -43,6 +43,8 @@ export function canonicalKind(event) {
 			return "span.end";
 		case "session_status":
 			return "session.status";
+		case "session_error":
+			return "session.error";
 		case "stderr":
 			return "runtime.log";
 		default:

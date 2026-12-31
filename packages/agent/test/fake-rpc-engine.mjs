@@ -79,6 +79,21 @@ async function streamTurn(promptText) {
 	emit({ type: "turn_start" });
 	messages.push({ role: "user", content: [{ type: "text", text: promptText }] });
 
+	// 读模型失败：像真引擎那样记一条 assistant( stopReason=error ) 然后照常收尾
+	if (promptText.includes("FAIL")) {
+		const failure = {
+			role: "assistant",
+			content: [],
+			stopReason: "error",
+			errorMessage: "500: stub failure",
+		};
+		messages.push(failure);
+		emit({ type: "message_end", message: failure });
+		emit({ type: "turn_end" });
+		emit({ type: "agent_settled", aborted: false });
+		return;
+	}
+
 	const confirmRuns = Number(process.env.FAKE_RPC_CONFIRM ?? 0);
 	if (confirmRuns > 0) {
 		// 2 次 = 同一条规则（标题里带 rule）连着要两次审批，测「本次会话都允许」

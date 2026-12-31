@@ -106,6 +106,19 @@ function normalizeEngineEvent(record) {
 			// notify / setStatus / setWidget / setTitle / set_editor_text：不需要回话，丢掉。
 			return null;
 		}
+		case "message_end": {
+			// 这一轮读模型失败时，引擎把错误记成一条 assistant 消息（stopReason=error + errorMessage），
+			// 然后照常 end_turn 收尾 —— 不把它翻出来，客户端分不清「答完了」和「失败了」。
+			const message = record.message;
+			if (message?.role === "assistant" && (message.stopReason === "error" || message.errorMessage)) {
+				return {
+					type: "session_error",
+					message: String(message.errorMessage ?? "模型调用失败"),
+					stopReason: String(message.stopReason ?? "error"),
+				};
+			}
+			return null;
+		}
 		case "agent_settled":
 			return { type: "turn_done", stopReason: record.aborted ? "cancelled" : "end_turn" };
 		default:
@@ -123,13 +136,25 @@ export class SessionRuntime extends EventEmitter {
 		super();
 		this.entry = entry;
 		this.baseArgs = baseArgs;
+		/**
+		 * 这次 runtime 实例的代号：重启后换一个。
+		 * 客户端拿它判断「序号是不是又从头开始了」—— 不沿用旧序号（P0-03）。
+		 */
+		this.epoch = randomUUID();
 		/** @type {Map<string, Session>} */
 		this.sessions = new Map();
 	}
 
 	/** 发一条对外事件：统一盖 `sessionId` / `kind` / `processed_at`。 */
 	#emit(session, event) {
-		this.emit("event", decorateEvent(event, session.id));
+		session.seq += 1;
+		this.emit("event", { ...decorateEvent(event, session.id), seq: session.seq, epoch: this.epoch });
+	}
+
+	/** 这条会话当前的序号（快照边界：`session/load` 的响应里带它） */
+	sessionSeq(sessionId) {
+		const session = this.sessions.get(sessionId);
+		return session ? { epoch: this.epoch, seq: session.seq } : null;
 	}
 
 	/**
@@ -191,6 +216,10 @@ export class SessionRuntime extends EventEmitter {
 			pendingPermissions: new Map(),
 			/** 最近一次真实动作（tool_start / prompt）；没动过就是 null */
 			lastAction: null,
+			/** 本 turn 已经报过的模型错误（引擎重试会重复报同一条） */
+			lastErrorMessage: null,
+			/** 这条会话的事件序号：每发一条对外事件 +1（P0-03） */
+			seq: 0,
 			/** 本次会话已经放行过的规则 id（allow_always） */
 			allowedRules: new Set(),
 			/**
@@ -207,6 +236,11 @@ export class SessionRuntime extends EventEmitter {
 			// 最近一次真实动作：Island 用它显示「在干什么」，不猜
 			if (event.type === "tool_start") {
 				session.lastAction = { kind: "tool", name: event.name ?? "tool", at: Date.now() };
+			}
+			// 模型失败引擎会自动重试：同一 turn 里同样的错误只报一次，别灌 4 条一样的
+			if (event.type === "session_error") {
+				if (session.lastErrorMessage === event.message) return;
+				session.lastErrorMessage = event.message;
 			}
 
 			if (event.type === "permission_request") {
@@ -429,6 +463,7 @@ export class SessionRuntime extends EventEmitter {
 		const run = async () => {
 			session.busy = true;
 			session.lastAction = { kind: "prompt", name: "prompt", at: Date.now() };
+			session.lastErrorMessage = null;
 			// 一个 turn 一个 span：以前对外只有 turn_done（＝只有 span.end），
 			// 外部消费者没法算这一轮花了多久、也没法和 tool_use/message 对上号。
 			session.spanId = randomUUID();
