@@ -71,6 +71,9 @@ function canonicalPath(p) {
 /** 幂等：每个会话最多记这么多个 clientMessageId */
 const MAX_PROMPT_IDS = 200;
 
+/** 每个会话留最近这么多条事件，给断线重连的客户端补（`since` 游标） */
+const MAX_RECENT_EVENTS = 1000;
+
 const PERMISSION_TIMEOUT_MS = Number(process.env.LUX_PERMISSION_TIMEOUT_MS ?? 120_000);
 
 /**
@@ -207,13 +210,40 @@ export class SessionRuntime extends EventEmitter {
 		// turn 内的事件都盖同一个 spanId：客户端排队发第二条时，能把「A 的剩余输出」
 		// 和「B 的开始」分开（P1-04）。
 		const spanId = event.spanId ?? (TURN_SCOPED_EVENTS.has(event.type) ? session.spanId : undefined);
-		this.emit("event", {
+		const emitted = {
 			...decorateEvent(event, session.id),
 			...(spanId ? { spanId } : {}),
 			seq: session.seq,
 			streamSeq: session.streamSeq,
 			epoch: session.epoch,
-		});
+		};
+		session.recentEvents.push(emitted);
+		if (session.recentEvents.length > MAX_RECENT_EVENTS) session.recentEvents.shift();
+		this.emit("event", emitted);
+	}
+
+	/**
+	 * 断线重连：把 `seq` 之后的事件补出来（`GET /sessions/:id/events?since=` 用它）。
+	 *
+	 * 为什么要它：SSE 只推「连上之后」的事件，重连的客户端会有一整段空白 —— 而客户端
+	 * 自己并不知道漏了什么。带上上次收到的 `seq` 就能补上。
+	 *
+	 * `gap: true` = 那段事件已经被环形缓冲挤掉了（或者 `epoch` 对不上 = 会话被重新 load 过）
+	 * → 客户端该走 `GET /sessions/:id/messages` 重新拿快照，而不是以为「什么都没发生」。
+	 */
+	eventsSince(sessionId, { since, epoch } = {}) {
+		const session = this.sessions.get(sessionId);
+		if (!session) return { events: [], gap: true, epoch: null, seq: null };
+		// epoch 是 uuid 字符串（不是数字）——别拿 Number() 比
+		if (epoch !== undefined && epoch !== null && String(epoch) !== String(session.epoch)) {
+			return { events: [], gap: true, epoch: session.epoch, seq: session.seq };
+		}
+		const from = Number(since);
+		if (!Number.isFinite(from)) return { events: [], gap: false, epoch: session.epoch, seq: session.seq };
+		const buf = session.recentEvents;
+		const oldest = buf.length > 0 ? buf[0].seq : session.seq + 1;
+		if (from + 1 < oldest) return { events: [], gap: true, epoch: session.epoch, seq: session.seq };
+		return { events: buf.filter((e) => e.seq > from), gap: false, epoch: session.epoch, seq: session.seq };
 	}
 
 	/** 这条会话当前的序号（快照边界：`session/load` 的响应里带它） */
@@ -368,6 +398,8 @@ export class SessionRuntime extends EventEmitter {
 			 * 送进引擎两遍，工具被执行两次。
 			 */
 			promptIds: new Map(),
+			/** 最近的事件（环形缓冲），`GET /sessions/:id/events?since=` 靠它补历史 */
+			recentEvents: [],
 		};
 
 		client.on("event", (record) => {
@@ -634,7 +666,11 @@ export class SessionRuntime extends EventEmitter {
 				const { messages, total } = await readProjectedMessagesAsync(session.sessionFile, { limit });
 				if (session.streamSeq !== before.seq) continue; // 读的过程中来过事件 → 重读
 				const all = withInflight(messages, session.inflight);
-				return { messages: all, total: total + (all.length - messages.length), boundary: before };
+				return {
+					messages: all,
+					total: total + (all.length - messages.length),
+					boundary: { ...before, eventSeq: session.seq },
+				};
 			}
 			// 三次都没读到稳定的快照（一直在来事件）：**明说**需要重新同步，
 			// 不给一个和内容对不上的边界（复审：第四次读到序号 3 却回边界 2）
@@ -650,7 +686,11 @@ export class SessionRuntime extends EventEmitter {
 		const data = await session.client.request("get_messages", {});
 		const all = Array.isArray(data?.messages) ? data.messages : [];
 		const messages = typeof limit === "number" && limit > 0 ? all.slice(-limit) : all;
-		return { messages, total: all.length, boundary: { epoch: session.epoch, seq: session.streamSeq } };
+		return {
+			messages,
+			total: all.length,
+			boundary: { epoch: session.epoch, seq: session.streamSeq, eventSeq: session.seq },
+		};
 	}
 
 	/**

@@ -80,8 +80,8 @@ async function startServer(port, env = {}) {
 }
 
 /** 开一个 SSE 连接，把事件吐回数组。 */
-async function subscribe(base, sessionId) {
-	const res = await fetch(`${base}/sessions/${sessionId}/events`);
+async function subscribe(base, sessionId, query = "") {
+	const res = await fetch(`${base}/sessions/${sessionId}/events${query}`);
 	const reader = res.body.getReader();
 	const decoder = new TextDecoder();
 	const events = [];
@@ -495,6 +495,68 @@ console.log("\n场景 5：同一个 clientMessageId 发两次 → 引擎只跑�
 			if (starts !== 1) throw new Error(`turn_start=${starts}`);
 		});
 		await sse.close(); // 先关掉 SSE 再杀 serve，否则那条 fetch 会以「对端已关闭」reject
+	} finally {
+		child.kill();
+	}
+}
+
+// ── 场景 6：SSE 补历史（?since=）──────────────────────────────────
+// 断线重连的客户端只拿到「连上之后」的事件，中间那段是空白的 —— 带 since 就能补上。
+console.log("\n场景 6：SSE ?since= 补上断线期间漏掉的事件");
+{
+	const port = 18200 + ((process.pid + 13) % 2000);
+	const { base, child } = await startServer(port);
+	try {
+		const created = await createSession(base);
+		const sse1 = await subscribe(base, created.sessionId);
+		await fetch(`${base}/sessions/${created.sessionId}/prompt`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ text: "hi" }),
+		});
+		for (let i = 0; i < 200 && !sse1.events.some((e) => e.type === "turn_done"); i += 1) await sleep(25);
+
+		const lastSeq = sse1.events[sse1.events.length - 1]?.seq;
+		const epoch = sse1.events[sse1.events.length - 1]?.epoch;
+		check("第一轮事件带 seq / epoch", () => {
+			if (typeof lastSeq !== "number") throw new Error(`lastSeq=${lastSeq}`);
+			if (!epoch) throw new Error(`epoch=${epoch}`);
+		});
+		await sse1.close();
+
+		// 断线期间再跑一轮（这时没有订阅者）
+		await fetch(`${base}/sessions/${created.sessionId}/prompt`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ text: "hi again" }),
+		});
+		for (let i = 0; i < 200; i += 1) {
+			const st = await (await fetch(`${base}/sessions/${created.sessionId}/state`)).json();
+			if (st.status === "idle") break;
+			await sleep(25);
+		}
+
+		// 重连：带上一次收到的 seq
+		const sse2 = await subscribe(base, created.sessionId, `?since=${lastSeq}&epoch=${epoch}`);
+		for (let i = 0; i < 100 && !sse2.events.some((e) => e.type === "turn_done"); i += 1) await sleep(25);
+
+		check("重连后补到了漏掉的那一轮（有 turn_done 和 text_delta）", () => {
+			if (!sse2.events.some((e) => e.type === "turn_done")) throw new Error("没补到 turn_done");
+			if (!sse2.events.some((e) => e.type === "text_delta")) throw new Error("没补到 text_delta");
+		});
+		check("补的事件都在 since 之后", () => {
+			const stale = sse2.events.filter((e) => e.seq <= lastSeq);
+			if (stale.length > 0) throw new Error(`补回来的有 ${stale.length} 条 seq <= ${lastSeq}`);
+		});
+		await sse2.close();
+
+		// since 太旧（缓冲里已经没有）→ 告诉客户端该重新拿快照
+		const sse3 = await subscribe(base, created.sessionId, `?since=-1&epoch=${epoch}`);
+		for (let i = 0; i < 100 && !sse3.events.some((e) => e.type === "resync_required"); i += 1) await sleep(25);
+		check("since 太旧 → 收到 resync_required", () => {
+			if (!sse3.events.some((e) => e.type === "resync_required")) throw new Error("没收到 resync_required");
+		});
+		await sse3.close();
 	} finally {
 		child.kill();
 	}

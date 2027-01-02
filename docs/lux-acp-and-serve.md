@@ -109,7 +109,7 @@ lux serve --port 8790 --host 127.0.0.1     # defaults: 8790 / 127.0.0.1
 | `GET /sessions` | → `{ sessions: [{ sessionId, cwd, title, updatedAt, running, status }] }` (`?cwd=` limits to that directory; sessions not running in this process report `running=false` / `status=null`) |
 | `POST /sessions` `{ cwd, model? }` | → `201 { sessionId }`; passing `{ sessionId }` takes over an existing session on disk → `200` |
 | `POST /sessions/:id/title` `{ title }` | Rename → `{ title }` (for a session that is not running, appends a `session_info` line) |
-| `GET /sessions/:id/events` | SSE, `event: <type>` + `data: <standard event JSON>` (the payload carries `kind` and `processed_at`) |
+| `GET /sessions/:id/events` | SSE, `event: <type>` + `data: <standard event JSON>` (the payload carries `kind`, `processed_at`, `seq` and `epoch`). Add `?since=<seq>&epoch=<epoch>` to replay what was missed while disconnected — see below |
 | `GET /sessions/:id/state` | → `{ sessionId, status }` (so a client that just connected can ask "what state is it in" without reading the SSE history) |
 | `POST /sessions/:id/prompt` `{ text, clientMessageId? }` | → `202 { accepted: true }`; add `?wait=1` to wait for the turn to end and get `{ stopReason }`. Pass a `clientMessageId` to make the call idempotent — sending the same id again returns `202 { accepted: true, deduped: true }` and does **not** re-run the prompt (see below) |
 | `POST /sessions/:id/cancel` | Interrupt the current turn |
@@ -130,6 +130,23 @@ The runtime keeps, per session, the last 200 ids with the promise of the turn th
 repeat id returns that same promise (so `?wait=1` still waits for the original turn) and
 answers `deduped: true`; the engine sees no second `prompt` command. Ids live in memory only —
 after a `lux serve` restart the sessions themselves are gone anyway.
+
+### Reconnecting (`?since=`)
+
+An SSE client only gets events from the moment it connects: after a reconnect there is a silent
+gap, and the client has no way to tell "nothing happened" from "I missed it".
+
+Every event carries `seq` (monotonic per session) and `epoch` (the session instance — it changes
+when the session is re-loaded). Reconnect with `?since=<last seq>&epoch=<epoch>`:
+
+* the runtime keeps the last 1000 events of each session and replays those with `seq > since`,
+  in the same tick as the subscription, so nothing is dropped or duplicated;
+* if that range is gone (or `epoch` does not match), the stream starts with a
+  `resync_required` event instead of pretending everything is fine — the client should then
+  re-fetch `GET /sessions/:id/messages`, whose `boundary` (`epoch`, `seq`, `eventSeq`) tells it
+  where the snapshot ends.
+
+`boundary.eventSeq` is the `seq` to pass as `since`.
 
 ### Approvals (ask-level operations from guard)
 

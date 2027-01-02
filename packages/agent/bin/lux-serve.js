@@ -11,7 +11,8 @@
  *                                   （?cwd=<路径> 只看那个目录的）
  *   POST   /sessions                { cwd, model? } → 201 { sessionId }
  *                                   { sessionId } → 200 接管磁盘上的旧会话
- *   GET    /sessions/:id/events     → SSE（text/event-stream），每条事件一行 data
+ *   GET    /sessions/:id/events     → SSE（text/event-stream），每条事件一行 data；
+ *                                    带 ?since=<seq>&epoch=<n> 时先补断线期间漏掉的事件
  *                                   （payload 里带 kind = {domain}.{action} 与 processed_at）
  *   GET    /sessions/:id/state      → { status }（idle / running / completed / failed）
  *   POST   /sessions/:id/prompt     { text } → { accepted: true }
@@ -396,6 +397,24 @@ async function handleRequest(req, res) {
 				connection: "keep-alive",
 			});
 			res.write(": connected\n\n");
+			// 断线重连：`?since=<seq>` 把漏掉的事件补上（同 tick 内先补再订阅，不会漏也不会重）
+			const sinceParam = url.searchParams.get("since");
+			if (sinceParam !== null) {
+				const replay = runtime.eventsSince(id, { since: sinceParam, epoch: url.searchParams.get("epoch") });
+				if (replay.gap) {
+					// 补不了（缓冲已挤掉 / epoch 对不上 / 会话不在了）→ 让客户端重新拿快照
+					res.write(
+						`event: resync_required\ndata: ${JSON.stringify({
+							type: "resync_required",
+							sessionId: id,
+							epoch: replay.epoch,
+							seq: replay.seq,
+						})}\n\n`,
+					);
+				} else {
+					for (const e of replay.events) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+				}
+			}
 			if (!subscribers.has(id)) subscribers.set(id, new Set());
 			subscribers.get(id).add(res);
 			runtime.addViewer(id, res);
