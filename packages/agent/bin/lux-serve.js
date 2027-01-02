@@ -141,7 +141,7 @@ function isAuthorizedWorkspace(cwd) {
 }
 
 /** API 路径不许被 SPA 回退吃掉（它们该回 JSON 404，不是 index.html）。 */
-const API_PREFIXES = ["/acp", "/health", "/activity", "/sessions", "/auth"];
+const API_PREFIXES = ["/acp", "/health", "/activity", "/sessions", "/auth", "/workspace"];
 
 /** 去掉 --port/--host 及其值，剩下的原样传给引擎。 */
 function engineArgs(argv) {
