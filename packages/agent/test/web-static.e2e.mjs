@@ -115,6 +115,12 @@ try {
 		check("API 前缀不会被 SPA 回退吃成 index.html", () => {
 			if (apiMiss.status === 200) throw new Error("API 路径回了 200");
 		});
+		// /workspace 也是 API 前缀（以前漏了 → /workspace/diff 会被吞成 index.html）
+		const workspace = await fetch(`${base}/workspace/diff?cwd=${encodeURIComponent(webDir)}`);
+		const workspaceText = await workspace.text();
+		check("/workspace/diff 回的是 JSON，不是 index.html", () => {
+			if (workspaceText.includes("<!doctype html")) throw new Error("被 SPA 回退吃掉了");
+		});
 	}
 
 	console.log("③ lux web：自己起 serve + 申领启动码");
