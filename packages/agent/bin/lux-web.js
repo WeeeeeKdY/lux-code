@@ -117,7 +117,8 @@ try {
 	process.exit(1);
 }
 
-const url = `${base}/?bootstrap=${encodeURIComponent(issued.code)}`;
+// 启动目录也带给页面（§4.1「确保启动目录能传到页面」）：页面拿它预填工作目录输入
+const url = `${base}/?bootstrap=${encodeURIComponent(issued.code)}&cwd=${encodeURIComponent(process.cwd())}`;
 console.log(`[lux web] ${url}`);
 console.log("[lux web] 启动码 60 秒内有效、只能兑换一次 —— 页面换完 token 会自动把它从地址栏清掉");
 
